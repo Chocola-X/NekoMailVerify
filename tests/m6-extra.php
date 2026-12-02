@@ -39,7 +39,7 @@ $store = new Storage($pdo, 'alt_');
 $store->uninstall();
 $store->install();
 $store->install();
-check((int) $pdo->query("SELECT value FROM alt_nmv_meta WHERE name='schema'")->fetchColumn() === 6, 'Current alternate-prefix installation idempotent');
+check((int) $pdo->query("SELECT value FROM alt_nmv_meta WHERE name='schema'")->fetchColumn() === 7, 'Current alternate-prefix installation idempotent');
 $policy = new Settings(['emailCount' => 1, 'ipCount' => 1, 'siteCount' => 2, 'smtpParallel' => 8]);
 check(Browser::network('::ffff:192.0.2.1') === Browser::network('192.0.2.1'), 'IPv4-mapped equals IPv4');
 check(Browser::network('2001:db8:1234:4567::1') === Browser::network('2001:db8:1234:4567:abcd::2'), 'IPv6 /64 groups address changes');
@@ -168,6 +168,16 @@ $pdo->exec("UPDATE alt_nmv_challenges SET smtp_until=$clock-1 WHERE id=" . $late
 check($store->reserve('busy@example.test', $later['cookie'], $ip, $parallel)['state'] === 'unknown',
     'A stale in-flight lease reports unknown and reuses the existing challenge');
 $store->delivery($later['id'], 'failed');
+$pdo->exec('DELETE FROM alt_nmv_send_events');
+foreach (['slot-a@example.test', 'slot-b@example.test'] as $slotAddress) {
+    $reservation = $store->reserve($slotAddress, null, $ip, $policy);
+    check($reservation['state'] === 'new', 'The same IP can reuse a slot after the earlier mailbox confirms');
+    $store->delivery($reservation['id'], 'sent');
+    check($store->confirm(hash('sha256', $reservation['token']), $policy) === $slotAddress,
+        'The matching reservation is settled once');
+}
+check(array_keys($store->reserve('slot-c@example.test', null, $ip, $policy)['limits']) === ['site'],
+    'Confirmed requests still consume the global mail quota');
 if ($maria) {
     $plan = $pdo->query('EXPLAIN SELECT e.id,g.id,b.hash FROM alt_nmv_emails e
         LEFT JOIN alt_nmv_browser_grants g ON g.email_id=e.id AND g.browser_hash=' . $pdo->quote($browserHash)

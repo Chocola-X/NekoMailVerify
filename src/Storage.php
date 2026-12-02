@@ -14,7 +14,7 @@ final class Storage
 {
     public const PENDING_GRACE = 7 * 86400;
     private const SMTP_LEASE = 30;
-    private const SCHEMA_VERSION = 6;
+    private const SCHEMA_VERSION = 7;
 
     private string $prefix;
     private bool $mysql;
@@ -100,25 +100,28 @@ final class Storage
             )');
             $this->sql('CREATE INDEX {grants_browser_expiry} ON {browser_grants} (browser_hash, expires_at)');
             $this->sql('CREATE INDEX {grants_expiry} ON {browser_grants} (expires_at)');
+            $this->sql('CREATE TABLE {send_events} (
+                id INTEGER PRIMARY KEY, email TEXT COLLATE BINARY NOT NULL, network TEXT COLLATE BINARY NOT NULL,
+                created_at INTEGER NOT NULL, email_reset INTEGER NOT NULL DEFAULT 0, network_reset INTEGER NOT NULL DEFAULT 0,
+                confirmed INTEGER NOT NULL DEFAULT 0
+            )');
+            $this->sql('CREATE INDEX {send_time} ON {send_events} (created_at)');
+            $this->sql('CREATE INDEX {send_email_time} ON {send_events} (email, created_at)');
+            $this->sql('CREATE INDEX {send_network_time} ON {send_events} (network, created_at)');
             $this->sql("CREATE TABLE {challenges} (
                 id INTEGER PRIMARY KEY,
                 token_hash TEXT COLLATE BINARY NOT NULL UNIQUE,
                 email_id INTEGER NOT NULL REFERENCES {emails} (id),
                 browser_hash TEXT COLLATE BINARY NOT NULL REFERENCES {browsers} (hash),
                 state TEXT NOT NULL CHECK (state IN ('reserved','sending','sent','failed','unknown','confirmed','expired','cancelled')),
-                created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, smtp_until INTEGER NOT NULL DEFAULT 0
+                created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, smtp_until INTEGER NOT NULL DEFAULT 0,
+                send_event_id INTEGER REFERENCES {send_events} (id) ON DELETE SET NULL
             )");
             $this->sql('CREATE INDEX {challenges_email_browser} ON {challenges} (email_id, browser_hash, expires_at)');
             $this->sql('CREATE INDEX {challenges_browser} ON {challenges} (browser_hash, expires_at)');
             $this->sql('CREATE INDEX {challenges_expiry} ON {challenges} (expires_at)');
             $this->sql('CREATE INDEX {challenges_smtp} ON {challenges} (smtp_until)');
-            $this->sql('CREATE TABLE {send_events} (
-                id INTEGER PRIMARY KEY, email TEXT COLLATE BINARY NOT NULL, network TEXT COLLATE BINARY NOT NULL,
-                created_at INTEGER NOT NULL, email_reset INTEGER NOT NULL DEFAULT 0, network_reset INTEGER NOT NULL DEFAULT 0
-            )');
-            $this->sql('CREATE INDEX {send_time} ON {send_events} (created_at)');
-            $this->sql('CREATE INDEX {send_email_time} ON {send_events} (email, created_at)');
-            $this->sql('CREATE INDEX {send_network_time} ON {send_events} (network, created_at)');
+            $this->sql('CREATE UNIQUE INDEX {chal_send_event} ON {challenges} (send_event_id)');
             $this->sql('CREATE TABLE {secrets} (name TEXT PRIMARY KEY, value TEXT NOT NULL)');
             $this->sql('CREATE TABLE {logs} (
                 id INTEGER PRIMARY KEY, category TEXT NOT NULL, event TEXT NOT NULL, created_at INTEGER NOT NULL,
@@ -175,18 +178,20 @@ final class Storage
             UNIQUE (email_id,browser_hash), INDEX (browser_hash,expires_at), INDEX (expires_at),
             CONSTRAINT {grant_email_fk} FOREIGN KEY (email_id) REFERENCES {emails} (id),
             CONSTRAINT {grant_browser_fk} FOREIGN KEY (browser_hash) REFERENCES {browsers} (hash)');
+        $this->createMariaDbTable('send_events', 'id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            email VARCHAR(254) NOT NULL, network VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+            created_at BIGINT NOT NULL, email_reset TINYINT NOT NULL DEFAULT 0, network_reset TINYINT NOT NULL DEFAULT 0,
+            confirmed TINYINT NOT NULL DEFAULT 0, INDEX (created_at), INDEX (email,created_at), INDEX (network,created_at)');
         $this->createMariaDbTable('challenges', "id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
             email_id BIGINT UNSIGNED NOT NULL, browser_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
             state VARCHAR(12) NOT NULL CHECK (state IN ('reserved','sending','sent','failed','unknown','confirmed','expired','cancelled')),
             created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, smtp_until BIGINT NOT NULL DEFAULT 0,
+            send_event_id BIGINT UNSIGNED, UNIQUE (send_event_id),
             INDEX (email_id,browser_hash,expires_at), INDEX (browser_hash,expires_at), INDEX (expires_at), INDEX (smtp_until),
             CONSTRAINT {chal_email_fk} FOREIGN KEY (email_id) REFERENCES {emails} (id),
-            CONSTRAINT {chal_browser_fk} FOREIGN KEY (browser_hash) REFERENCES {browsers} (hash)");
-        $this->createMariaDbTable('send_events', 'id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-            email VARCHAR(254) NOT NULL, network VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-            created_at BIGINT NOT NULL, email_reset TINYINT NOT NULL DEFAULT 0, network_reset TINYINT NOT NULL DEFAULT 0,
-            INDEX (created_at), INDEX (email,created_at), INDEX (network,created_at)');
+            CONSTRAINT {chal_browser_fk} FOREIGN KEY (browser_hash) REFERENCES {browsers} (hash),
+            CONSTRAINT {chal_event_fk} FOREIGN KEY (send_event_id) REFERENCES {send_events} (id) ON DELETE SET NULL");
         $this->createMariaDbTable('secrets', 'name VARCHAR(32) PRIMARY KEY, value MEDIUMTEXT NOT NULL');
         $this->createMariaDbTable('logs', 'id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             category VARCHAR(16) NOT NULL, event VARCHAR(32) NOT NULL, created_at BIGINT NOT NULL, subject TEXT NOT NULL,
@@ -320,11 +325,11 @@ final class Storage
                 $row = ['id' => (int) $this->pdo->lastInsertId()];
             }
             $token = bin2hex(random_bytes(32));
-            $this->sql("INSERT INTO {challenges} (token_hash,email_id,browser_hash,state,created_at,expires_at,smtp_until)
-                VALUES (?,?,?,'sending',?,?,?)", [hash('sha256', $token), $row['id'], $hash, $now, $deadline, $now + self::SMTP_LEASE]);
-            $id = (int) $this->pdo->lastInsertId();
             $this->sql('INSERT INTO {send_events} (email,network,created_at) VALUES (?,?,?)', [$email, $network, $now]);
-            return ['state' => 'new', 'token' => $token, 'id' => $id, 'cookie' => $browser, 'expiry' => (int) $expiry];
+            $sendEvent = (int) $this->pdo->lastInsertId();
+            $this->sql("INSERT INTO {challenges} (token_hash,email_id,browser_hash,state,created_at,expires_at,smtp_until,send_event_id)
+                VALUES (?,?,?,'sending',?,?,?,?)", [hash('sha256', $token), $row['id'], $hash, $now, $deadline, $now + self::SMTP_LEASE, $sendEvent]);
+            return ['state' => 'new', 'token' => $token, 'id' => (int) $this->pdo->lastInsertId(), 'cookie' => $browser, 'expiry' => (int) $expiry];
         });
     }
 
@@ -338,8 +343,8 @@ final class Storage
     {
         $limits = [];
         foreach ([
-            'email' => ['email = ? AND email_reset=0', [$email]],
-            'ip' => ['network = ? AND network_reset=0', [$network]],
+            'email' => ['email = ? AND email_reset=0 AND confirmed=0', [$email]],
+            'ip' => ['network = ? AND network_reset=0 AND confirmed=0', [$network]],
             'site' => ['1=1', []],
         ] as $key => [$filter, $params]) {
             $window = $settings->values[$key . 'Hours'] * 3600;
@@ -357,7 +362,7 @@ final class Storage
     {
         return $this->write(function () use ($tokenHash, $settings): ?string {
             $now = time();
-            $row = $this->sql("SELECT c.id,c.email_id,c.browser_hash,e.email FROM {challenges} c
+            $row = $this->sql("SELECT c.id,c.email_id,c.browser_hash,c.send_event_id,e.email FROM {challenges} c
                 JOIN {emails} e ON e.id = c.email_id JOIN {browsers} b ON b.hash = c.browser_hash
                 WHERE c.token_hash = ? AND c.expires_at > ? AND b.expires_at > ? AND e.banned = 0
                 AND c.state IN ('sending','sent','unknown')", [$tokenHash, $now, $now])->fetch();
@@ -366,6 +371,7 @@ final class Storage
             }
             $expires = $now + $settings->values['grantDays'] * 86400;
             $this->sql("UPDATE {challenges} SET state = 'confirmed' WHERE id = ?", [$row['id']]);
+            $this->sql('UPDATE {send_events} SET confirmed=1 WHERE id=?', [$row['send_event_id']]);
             $this->sql("UPDATE {challenges} SET state = 'cancelled' WHERE email_id = ? AND browser_hash = ?
                 AND state IN ('reserved','sending','sent','unknown')", [$row['email_id'], $row['browser_hash']]);
             $this->sql('UPDATE {emails} SET first_verified_at = coalesce(first_verified_at, ?), last_verified_at = ?

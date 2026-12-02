@@ -10,8 +10,8 @@ use Widget\Options;
 final class Settings
 {
     public const NUMBERS = [
-        'emailCount' => [1, 1, 20, '单邮箱申请次数'],
-        'ipCount' => [1, 1, 100, '单 IP 或 IPv6 /64 申请次数'],
+        'emailCount' => [1, 1, 20, '单邮箱未确认申请次数'],
+        'ipCount' => [1, 1, 100, '单 IP 或 IPv6 /64 未确认申请次数'],
         'siteCount' => [20, 1, 500, '全站申请次数'],
         'emailHours' => [24, 1, 720, '单邮箱额度窗口（小时）'],
         'ipHours' => [24, 1, 720, '单 IP 额度窗口（小时）'],

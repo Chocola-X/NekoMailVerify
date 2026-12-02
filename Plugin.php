@@ -34,7 +34,7 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
  * @package NekoMailVerify
  * @author GTX690战术核显卡导弹
  * @link https://www.nekopara.uk
- * @version 0.9.11-preview
+ * @version 0.9.12-preview
  * @dependence 1.3.0
  */
 final class Plugin implements PluginInterface

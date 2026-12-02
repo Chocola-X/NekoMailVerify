@@ -93,7 +93,8 @@ async function submit(tab, email) {
 }
 async function reviewMessages() {
     const db = new URL('site/usr/fixture.db', runtime).pathname;
-    const sql = command => execFileSync('sqlite3', ['-cmd', '.timeout 3000', db, command], { encoding: 'utf8' }).trim();
+    const sql = command => execFileSync('sqlite3', ['-cmd', '.timeout 3000', '-cmd', 'PRAGMA foreign_keys=ON', db, command],
+        { encoding: 'utf8' }).trim();
     const old = sql("SELECT value FROM typecho_options WHERE name='plugin:NekoMailVerify'");
     const requireMail = sql("SELECT value FROM typecho_options WHERE name='commentsRequireMail'");
     const setting = patch => sql(`UPDATE typecho_options SET value='${JSON.stringify(patch).replaceAll("'", "''")}'

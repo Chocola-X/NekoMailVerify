@@ -70,7 +70,7 @@ def prepare():
     assert call("/admin/welcome.php", admin)[0] in (200, 302)
     plugin_action(admin, "activate", required=False)
     settings = {"smtpHost": "127.0.0.1", "smtpPort": 18663, "smtpUser": "fixture",
-                "fromAddress": "sender@example.test", "emailCount": 2, "ipCount": 2}
+                "fromAddress": "sender@example.test", "emailCount": 1, "ipCount": 1}
     with db:
         db.execute("UPDATE typecho_options SET value=? WHERE name='plugin:NekoMailVerify'", (json.dumps(settings),))
         db.execute("UPDATE typecho_options SET value='0' WHERE name='commentsPostIntervalEnable'")
@@ -97,6 +97,8 @@ class MariaDbFixture:
 
 
 db = MariaDbFixture() if mariadb else sqlite3.connect(runtime / "site/usr/fixture.db")
+if not mariadb:
+    db.execute("PRAGMA foreign_keys=ON")
 admin = prepare()
 desktop, phone = http.cookiejar.CookieJar(), http.cookiejar.CookieJar()
 address = "fixture-" + secrets.token_hex(5) + "@example.test"
@@ -125,6 +127,9 @@ with ThreadPoolExecutor(max_workers=4) as executor:
     duplicates = list(executor.map(lambda _: comment(address, desktop), range(4)))
 assert all(code == 403 and "已发送过" in body for code, body, _ in duplicates)
 assert db.execute("SELECT count(*) FROM typecho_nmv_send_events").fetchone()[0] == 1
+other_browser = http.cookiejar.CookieJar()
+code, body, _ = comment(address, other_browser)
+assert code == 403 and "此邮箱、当前网络" in body
 print("Four concurrent duplicate applications reused pending challenge with one reservation")
 
 assert call(confirm, phone, method="HEAD")[0] == 200
@@ -144,14 +149,32 @@ assert db.execute("SELECT visitor_ip FROM typecho_nmv_logs WHERE category='confi
                   (address,)).fetchone() == ("127.0.0.1",)
 assert comment(address, desktop)[0] == 302
 print("GET/HEAD side-effect-free, origin/CSRF invalid rejected, concurrent token consumption exactly once, original browser only")
+mail_files = set(runtime.glob("fixture-mail-*.eml"))
+code, body, _ = comment(address, other_browser)
+assert code == 403 and "验证邮件已发送" in body
+assert db.execute("SELECT count(*) FROM typecho_comments").fetchone()[0] == start_rows + 1
+code, body, _ = comment(address, http.cookiejar.CookieJar())
+assert code == 403 and "此邮箱、当前网络" in body
+code, body, _ = comment(f"other-{secrets.token_hex(3)}@example.test", http.cookiejar.CookieJar())
+assert code == 403 and "当前网络" in body
+new_messages = set(runtime.glob("fixture-mail-*.eml")) - mail_files
+assert len(new_messages) == 1
+new_body = email.message_from_bytes(new_messages.pop().read_bytes(), policy=policy.default).get_body(preferencelist=("plain",)).get_content()
+second_token = re.search(re.escape(origin) + r"/neko-mail-verify-confirm#([a-f0-9]{64})", new_body)[1]
+assert second_token != token
+assert call(confirm, phone, {"token": second_token, "_nmv": csrf})[0] == 200
+assert comment(address, other_browser)[0] == 302
+assert db.execute("SELECT count(*) FROM typecho_nmv_send_events WHERE confirmed=1").fetchone()[0] == 2
+print("Two independent browsers on the same IP verified the same mailbox; the second unconfirmed attempt blocked further sends")
+
 with ThreadPoolExecutor(max_workers=4) as executor:
     results = list(executor.map(lambda i: comment(f"quota{i}-{secrets.token_hex(3)}@example.test",
                                                   http.cookiejar.CookieJar()), range(4)))
 assert sum(code == 403 and "已达上限" in message for code, message, headers in results) == 3
 assert sum(code == 403 and "验证邮件已发送" in message for code, message, headers in results) == 1
 assert comment(address, phone)[0] == 403
-assert db.execute("SELECT count(*) FROM typecho_nmv_send_events").fetchone()[0] == 2
-assert db.execute("SELECT count(*) FROM typecho_comments").fetchone()[0] == start_rows + 1
+assert db.execute("SELECT count(*) FROM typecho_nmv_send_events").fetchone()[0] == 3
+assert db.execute("SELECT count(*) FROM typecho_comments").fetchone()[0] == start_rows + 2
 assert db.execute("SELECT parent,status FROM typecho_comments WHERE mail=? ORDER BY coid DESC LIMIT 1",
                   (address,)).fetchone() == (1, "waiting")
 print("Concurrent per-network limits enforced, manually resent comment entered moderation as a reply")
