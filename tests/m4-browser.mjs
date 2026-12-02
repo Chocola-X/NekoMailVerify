@@ -7,12 +7,14 @@ const runtime = new URL('./.runtime/', import.meta.url);
 const origin = 'http://127.0.0.1:18660';
 const address = `browser-${randomBytes(5).toString('hex')}@example.test`;
 const styleReview = process.argv.includes('--style-review');
+const dialogueGate = process.argv.includes('--dialogue-gate');
 const backgroundPath = process.env.NMV_CONFIRM_BACKGROUND_PATH;
 const info = await fetch('http://127.0.0.1:18662/json/version').then(res => res.json());
 const ws = new WebSocket(info.webSocketDebuggerUrl);
 await new Promise(resolve => ws.addEventListener('open', resolve, { once: true }));
 const calls = new Map();
 const traffic = [];
+const replies = [];
 const external = [];
 let counter = 0;
 ws.addEventListener('message', ({ data }) => {
@@ -23,11 +25,20 @@ ws.addEventListener('message', ({ data }) => {
         if (item.error) reject(new Error(item.error.message));
         else resolve(item.result);
     } else if (item.method === 'Network.requestWillBeSent') {
-        const { request, type } = item.params;
+        const { request, type, requestId, redirectResponse } = item.params;
         const url = new URL(request.url);
+        if (dialogueGate && redirectResponse?.url === origin + '/archives/1/comment') {
+            replies.push({ session: item.sessionId, status: redirectResponse.status });
+        }
         if (url.origin === origin) traffic.push({ session: item.sessionId, path: url.pathname, method: request.method, type, origin: request.headers.Origin ?? request.headers.origin,
-            referred: Boolean(request.headers.Referer ?? request.headers.referer) });
+            referred: Boolean(request.headers.Referer ?? request.headers.referer), requestId });
         else if (styleReview && ['http:', 'https:'].includes(url.protocol)) external.push(item.sessionId);
+    } else if (dialogueGate && item.method === 'Network.responseReceived') {
+        const { requestId, response } = item.params;
+        const request = traffic.findLast(row => row.session === item.sessionId && row.requestId === requestId);
+        if (request?.method === 'POST' && request.path === '/archives/1/comment') {
+            replies.push({ session: item.sessionId, status: response.status, requestId });
+        }
     }
 });
 function cdp(method, params = {}, sessionId) {
@@ -70,6 +81,11 @@ async function snap(tab, filename) {
 }
 const desktop = await tab(1280, 900);
 const mobile = await tab(390, 850);
+const dialogueState = `({
+    now: Math.round(performance.now()), until: Math.round(TypeWriter.exclusiveUntil),
+    rendered: document.getElementById('typewriter-text')?.textContent, current: TypeWriter.currentText,
+    pending: document.getElementById('comment-form')?.dataset.nekoSubmitting === 'true'
+})`;
 try {
     await desktop.send('Page.navigate', { url: origin + '/archives/1/' });
     await waitFor(desktop, "document.querySelector('#comment-form')?.dataset.nekoSubmitBound === 'true'");
@@ -84,6 +100,35 @@ try {
     await waitFor(desktop, "document.querySelector('#typewriter-text')?.textContent.includes('验证邮件已发送')");
     assert.equal(await desktop.js("document.querySelector('#comment-form').elements.parent.value"), '1');
     assert.equal(await desktop.js("document.querySelector('#comment-form').elements.text.value"), 'M4 manual retry');
+    let firstDialogue, failureDialogue;
+    if (dialogueGate) {
+        firstDialogue = await waitFor(desktop, `(() => {
+            const state = ${dialogueState};
+            return !state.pending && state.rendered === state.current && state.current.includes('验证邮件已发送') ? state : null;
+        })()`);
+        await desktop.js(`(() => {
+            window.fixtureCompleteDialogues = [];
+            const node = document.getElementById('typewriter-text');
+            new MutationObserver(() => {
+                if (node.textContent === TypeWriter.currentText && node.textContent !== window.fixtureCompleteDialogues.at(-1)) {
+                    window.fixtureCompleteDialogues.push(node.textContent);
+                }
+            }).observe(node, { childList: true });
+        })()`);
+        await desktop.js(`(() => {
+            const form = document.querySelector('#comment-form');
+            form.elements.mail.value = 'dialogue-gate@mailinator.com';
+            form.querySelector('[data-neko-comment-submit]').click();
+        })()`);
+        await waitFor(desktop, "document.querySelector('#comment-form')?.dataset.nekoSubmitting === 'false'");
+        const response = replies.filter(row => row.session === desktop.sessionId && row.status === 403).at(-1);
+        const { body } = await desktop.send('Network.getResponseBody', { requestId: response.requestId });
+        assert.match(body, /不支持当前邮箱域名/);
+        failureDialogue = await desktop.js(dialogueState);
+        assert.ok(failureDialogue.now < firstDialogue.until, 'Second response must complete before the first hold expires');
+        await snap(desktop, 'dialogue-gate-after-rejection.png');
+        await desktop.js(`document.querySelector('#comment-form').elements.mail.value = ${JSON.stringify(address)}`);
+    }
     await snap(desktop, 'm4-request.png');
     const link = execFileSync('python', ['-c', `
 from pathlib import Path
@@ -124,10 +169,29 @@ for path in Path(sys.argv[1]).glob('fixture-mail-*.eml'):
     if (styleReview) await snap(mobile, 'confirm-success.png');
     const mobileCookies = (await mobile.send('Network.getCookies', { urls: [origin] })).cookies;
     assert.equal(mobileCookies.some(cookie => cookie.name.endsWith('nmv_browser')), false);
-    assert.equal(traffic.filter(row => row.session === desktop.sessionId && row.method === 'POST').length, 1);
+    assert.equal(traffic.filter(row => row.session === desktop.sessionId && row.method === 'POST').length, dialogueGate ? 2 : 1);
     await desktop.js("document.querySelector('[data-neko-comment-submit]').click()");
     await waitFor(desktop, "document.querySelector('#comment-form')?.elements.text.value === ''");
-    assert.equal(traffic.filter(row => row.session === desktop.sessionId && row.method === 'POST').length, 2);
+    assert.equal(traffic.filter(row => row.session === desktop.sessionId && row.method === 'POST').length, dialogueGate ? 3 : 2);
+    if (dialogueGate) {
+        await waitFor(desktop, "document.querySelector('.comment-waiting-thread, .comment-waiting-badge')");
+        const successDialogue = await desktop.js(dialogueState);
+        assert.ok(successDialogue.now < firstDialogue.until, 'Successful retry must complete before the first hold expires');
+        await snap(desktop, 'dialogue-gate-after-success.png');
+        await sleep(firstDialogue.until - successDialogue.now + 1800);
+        const afterHold = await desktop.js(dialogueState);
+        const completeDialogues = await desktop.js('window.fixtureCompleteDialogues');
+        console.log(JSON.stringify({
+            httpStatuses: replies.filter(row => row.session === desktop.sessionId).map(row => row.status),
+            secondFailureReachedBrowser: true, commentAcceptedIntoModeration: true,
+            firstDialogue, failureDialogue, successDialogue, afterHold, completeDialogues,
+        }, null, 2));
+        assert.equal(failureDialogue.current, firstDialogue.current);
+        assert.equal(successDialogue.current, firstDialogue.current);
+        assert.ok(completeDialogues.some(message => message.includes('不支持当前邮箱域名')),
+            'Follow-up domain rejection was dropped by the first 10-second hold');
+        await waitFor(desktop, "window.fixtureCompleteDialogues.some(message => message.includes('评论提交成功'))");
+    }
     if (styleReview) {
         await mobile.send('Page.navigate', { url: 'about:blank' });
         await waitFor(mobile, "location.href === 'about:blank'");
