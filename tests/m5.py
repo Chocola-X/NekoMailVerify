@@ -6,7 +6,7 @@ import json
 import re
 import time
 from email import message_from_bytes, policy
-from m3 import call, comment, db, origin, runtime, address
+from m3 import call, comment, db, origin, runtime, address, desktop
 
 admin = http.cookiejar.CookieJar()
 status, page, _ = call("/admin/login.php", admin)
@@ -56,12 +56,26 @@ for path in test_messages:
     assert "SMTP 测试" in str(message["Subject"])
     assert "/neko-mail-verify-confirm" not in message.get_body(preferencelist=("plain",)).get_content()
 assert db.execute("SELECT count(*) FROM typecho_nmv_logs WHERE category='admin' AND event='smtp_test_sent'").fetchone()[0] == audit_before + 2
+assert db.execute("SELECT count(*) FROM typecho_nmv_logs WHERE category='admin' AND visitor_ip IS NOT NULL").fetchone() == (0,)
 assert db.execute("SELECT count(*) FROM typecho_nmv_send_events").fetchone() == events_before
 action("reset_email", email=address)
 action("reset_network", address="127.0.0.1")
 assert db.execute("SELECT count(*) FROM typecho_nmv_send_events").fetchone() == events_before
 assert db.execute("SELECT count(*) FROM typecho_nmv_logs WHERE category='admin' AND event LIKE 'reset_%'").fetchone() == (2,)
 print("Two immediate admin tests reached the account mailbox without spending comment quota; unauthorized requests sent nothing")
+
+grants = panel + "&tab=grants"
+status, page, _ = call(grants, admin)
+assert status == 200 and f'data-label="邮箱"><span>{address}</span>' in page
+assert '记录有效' in page and f'name="email" value="{address}"' in page
+assert '没有符合条件的记录。' in call(grants + "&q=absent@example.test", admin)[1]
+assert f'data-label="邮箱"><span>{address}</span>' in call(grants + f"&state={address}", admin)[1]
+logs = panel + "&tab=logs&q=127.0.0.1"
+status, page, _ = call(logs, admin)
+assert status == 200 and 'data-label="访客 IP"><span>127.0.0.1</span>' in page
+assert 'smtp_test_sent' not in page
+assert 'data-label="访客 IP"' not in call(logs)[1]
+print("Unfiltered grants list shows verified browsers; grant search and admin-only visitor IP search work")
 
 now = int(time.time())
 saved = json.loads(db.execute("SELECT value FROM typecho_options WHERE name='plugin:NekoMailVerify'").fetchone()[0])
@@ -75,10 +89,13 @@ action("cleanup")
 assert db.execute("SELECT count(*) FROM typecho_nmv_logs WHERE category='admin'").fetchone() == (3,)
 assert db.execute("SELECT count(*) FROM typecho_nmv_logs WHERE event='fixture_old'").fetchone() == (0,)
 assert db.execute("SELECT count(*) FROM typecho_nmv_send_events").fetchone() == events_before
+with db:
+    db.execute("DELETE FROM typecho_nmv_meta WHERE name='sample_blocked'")
 for _ in range(12):
     status, message, _ = comment("blocked-flood@example.test", http.cookiejar.CookieJar())
     assert status == 403 and "已达上限" in message
 assert db.execute("SELECT count(*) FROM typecho_nmv_logs WHERE category='blocked' AND created_at>?", (now,)).fetchone()[0] <= 1
+assert db.execute("SELECT subject,visitor_ip FROM typecho_nmv_logs WHERE category='blocked' ORDER BY id DESC LIMIT 1").fetchone() == ("blocked-flood@example.test", "127.0.0.1")
 print("Independent age/count retention, security quotas preserved and sampled flood bounded")
 fixture_data = runtime / "site/usr/plugins/NekoMailVerify/data"
 baseline_hash = hashlib.sha256((fixture_data / "disposable-bundled.php").read_bytes()).digest()
@@ -89,3 +106,9 @@ assert hashlib.sha256((fixture_data / "disposable-bundled.php").read_bytes()).di
 print("Concurrent domain update refused; offline snapshot untouched")
 with db:
     db.execute("UPDATE typecho_options SET value=? WHERE name='plugin:NekoMailVerify'", (json.dumps(saved),))
+grant_id = db.execute("""SELECT g.id FROM typecho_nmv_browser_grants g JOIN typecho_nmv_emails e ON e.id=g.email_id
+    WHERE e.email=? AND g.revoked_at IS NULL""", (address,)).fetchone()[0]
+action("revoke", email=address, grant=grant_id)
+assert '已撤销' in call(grants + f"&state={address}", admin)[1]
+assert comment(address, desktop)[0] == 403
+print("Single-grant action from the list revoked the original browser")

@@ -120,6 +120,8 @@ final class Action extends Widget implements ActionInterface
         $query = ['panel' => Plugin::PANEL];
         if (in_array($operation, ['domain_policy', 'domain_update'], true)) {
             $query['tab'] = 'domains';
+        } elseif ($operation === 'revoke') {
+            $query += ['tab' => 'grants', 'state' => $subject];
         }
         $this->response->redirect(Common::url('extending.php?' . http_build_query($query), Options::alloc()->adminUrl));
     }

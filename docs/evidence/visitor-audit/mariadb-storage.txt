@@ -1,0 +1,48 @@
+Current alternate-prefix installation idempotent
+IPv4-mapped equals IPv4
+IPv6 /64 groups address changes
+Different IPv6 /64 remains independent
+Initial reservation succeeds
+Per-email quota applies across network changes
+Per-network quota applies across email changes
+Independent network and email can spend remaining site slot
+Whole site limit applies across independent networks
+Existing link survives fully exhausted quota
+Existing pending link remains after the rolling window resets
+Exact rolling-window boundary frees quota
+Prior link can confirm after other applicants exhaust quotas
+Prior link is single-use
+Raw token absent in database
+Raw bearer absent in database
+New challenge available for bans test
+Unban cannot revive cancelled challenge
+Expired challenge cannot confirm
+Fixture authorized: Active@example.test
+Fixture authorized: Revoked@example.test
+Fixture authorized: Expiring@example.test
+Fixture authorized: Blocked@blocked.example.test
+Multi-email renewal had an eligible grant
+Eligible grant slides while other bindings remain independent
+Did not extend: Revoked@example.test
+Did not extend: Expiring@example.test
+Did not extend: Blocked@blocked.example.test
+Email identity preserves local-part case and admin search remains case insensitive
+Legitimate re-verification replaces the previously revoked grant
+Ban persists
+Unban does not restore revoked grants
+Log hard cap drops the oldest row
+Batched cleanup enforces log age and preserves safety quota records
+Visitor IPv6 is complete and uses the server-provided address
+Full visitor IPv6 is searchable in the bounded logs
+Default grant list includes qualified email rows
+Long settings round trip
+Each quota reports the correct release edge even after reducing its cap
+Pending cookie covers the link plus seven days
+A link confirmed seconds before expiry still grants the initiating browser
+SMTP slot remains held through early confirmation and busy spends no quota
+Initiating browser can return days later during its cookie grace
+SMTP completion releases the slot immediately
+A stale in-flight lease reports unknown and reuses the existing challenge
+MariaDB admission join uses indexes
+Competing writer times out without reserving a challenge
+MariaDB uninstall removes only the alternate plugin tables

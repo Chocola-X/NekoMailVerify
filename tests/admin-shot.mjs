@@ -54,6 +54,7 @@ try {
         ['banned', panel + '&tab=emails&state=banned', '解封'],
         ['empty', panel + '&tab=emails&q=does-not-exist', '没有符合条件'],
         ['grants', panel + '&tab=grants&state=' + encodeURIComponent(fixtureEmail), '最后续期'],
+        ...(phase === 'after' ? [['grants-all', panel + '&tab=grants', fixtureEmail]] : []),
         ['domains', panel + '&tab=domains&q=mailinator.com', '禁止申请验证'],
         ['logs', panel + '&tab=logs&state=smtp', 'SMTP 错误'],
         ['tools', panel + '&tab=tools', 'SMTP 密码'],
@@ -111,6 +112,10 @@ try {
             if (phase === 'after' && name === 'plugins') {
                 const author = await js(`document.querySelector('#plugin-NekoMailVerify a[href="https://www.nekopara.uk"]')?.textContent.trim()`);
                 assert.equal(author, 'GTX690战术核显卡导弹');
+            }
+            if (phase === 'after' && name === 'logs') {
+                assert.ok(await js(`Array.from(document.querySelectorAll('[data-label="访客 IP"]'))
+                    .some(cell => cell.textContent.trim() === '127.0.0.1')`));
             }
             await capture(width, name);
             if (phase === 'after' && ['emails', 'grants'].includes(name)) {

@@ -34,7 +34,7 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
  * @package NekoMailVerify
  * @author GTX690战术核显卡导弹
  * @link https://www.nekopara.uk
- * @version 0.9.10-preview
+ * @version 0.9.11-preview
  * @dependence 1.3.0
  */
 final class Plugin implements PluginInterface
@@ -184,11 +184,17 @@ final class Plugin implements PluginInterface
             $browserHash = Browser::hashCookie($cookie);
             $store = Storage::open();
             $state = $store->lookup($email, $browserHash, time());
+            $settings = Settings::current();
             if ((int) ($state['banned'] ?? 0) === 1) {
+                if (!$admin) {
+                    self::record($store, $settings, 'blocked', 'banned', $email);
+                }
                 self::deny($nekoEcho, '当前邮箱没有评论权限喵。');
             }
-            $settings = Settings::current();
             if (!$settings->allows($email)) {
+                if (!$admin) {
+                    self::record($store, $settings, 'blocked', 'domain', $email);
+                }
                 self::deny($nekoEcho, '不支持当前邮箱域名，请换一个能长期收信的邮箱喵。');
             }
             if (!$admin && empty($state['grant_id'])) {
@@ -263,8 +269,7 @@ final class Plugin implements PluginInterface
 
     private static function requestVerification(string $email, ?string $cookie, Storage $store, Settings $settings, Browser $browser): void
     {
-        $network = Browser::network($_SERVER['REMOTE_ADDR'] ?? '');
-        $networkKey = bin2hex($network);
+        $networkKey = bin2hex(Browser::network(Browser::visitorIp() ?? ''));
         $attempt = $store->reserve($email, $cookie, $networkKey, $settings);
         $state = $attempt['state'];
         $isNew = $state === 'new';
@@ -282,7 +287,7 @@ final class Plugin implements PluginInterface
                 $state = 'failed';
             }
             $store->delivery($attempt['id'], $state);
-            self::record($store, $settings, 'send', $state, $email . ' · ' . Browser::networkLabel($network));
+            self::record($store, $settings, 'send', $state, $email);
             if ($state === 'failed' || $state === 'unknown') {
                 self::record($store, $settings, 'smtp', $state, $email);
             }
@@ -292,8 +297,8 @@ final class Plugin implements PluginInterface
                 // Retain the actual outcome even when maintenance cannot run.
             }
         }
-        if ($state === 'limited' || $state === 'busy') {
-            self::record($store, $settings, 'blocked', $state, '');
+        if (in_array($state, ['limited', 'busy', 'banned'], true)) {
+            self::record($store, $settings, 'blocked', $state, $email);
         }
 
         $limits = $attempt['limits'] ?? [];
@@ -340,7 +345,7 @@ final class Plugin implements PluginInterface
     public static function record(Storage $store, Settings $settings, string $category, string $state, string $subject): void
     {
         try {
-            $store->log($category, $state, $subject, $settings);
+            $store->log($category, $state, $subject, $settings, $category === 'admin' ? null : Browser::visitorIp());
         } catch (Throwable) {
             // Operational logs must not change the outcome of security state.
         }

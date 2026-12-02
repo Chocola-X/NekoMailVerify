@@ -1,4 +1,4 @@
-# 0.9.10-preview 交付清单
+# 0.9.11-preview 交付清单
 
 - [x] 插件独立目录、Typecho 生命周期、源码、README 和 CHANGELOG。
 - [x] PHPMailer v7.3.0 源码及 LGPL 2.1 许可证，隔离命名空间。
@@ -11,7 +11,8 @@
 - [x] 首次安装直接创建当前表。全新 SQLite 与 MariaDB 站点完成真实发信、跨设备确认和评论。停用后重新启用恢复原有设置与授权。[SQLite](evidence/first-install/sqlite-http.txt) · [MariaDB PDO](evidence/first-install/mariadb-http.txt) · [MariaDB Mysqli](evidence/first-install/mysqli-http.txt) · [离线试装](evidence/first-install/release-smoke.txt)
 - [x] 干净安装后的全状态对白与独占顺序复测。[对白](evidence/first-install/messages.json) · [浏览器流程](evidence/first-install/dialogue.txt)
 - [x] 0.9.9-preview 已实测连续两次管理员 SMTP 测试，评论额度独立计数。[后台 SMTP 记录](evidence/email-template/http-smtp.txt)
-- [x] NekoEcho 风格邮件由插件独立渲染，采用奶油色背景、粉色双耳卡片及巧克力色按钮。实发邮件的 HTML 与纯文本确认链接一致。Chromium 以 320、390 和 720 px 复测，无横向溢出。[SMTP](evidence/email-nekoecho/http-smtp.txt) · [桌面](evidence/email-nekoecho/verification-mail-desktop.png) · [窄屏](evidence/email-nekoecho/verification-mail-mobile.png) · [本版离线试装](evidence/email-nekoecho/release-smoke.txt)
+- [x] 验证邮件仅保留 NekoEcho 信息卡片。实发邮件的 HTML 与纯文本确认链接一致。[邮件预览](evidence/visitor-audit/email.png)
+- [x] 浏览器授权默认显示全部，验证了邮箱筛选、单项撤销及访客 IP 的显示和搜索。管理员审计的访客 IP 留空。[SQLite HTTP](evidence/visitor-audit/sqlite-http.txt) · [MariaDB HTTP](evidence/visitor-audit/mariadb-http.txt) · [授权截图](evidence/visitor-audit/grants.png) · [日志截图](evidence/visitor-audit/logs.png) · [本版离线试装](evidence/visitor-audit/release.txt)
 - [ ] 负责人生产上线和旧插件处置决定。
 
 发行状态为可安装预览。SQLite 基线含批准版 NekoEcho 及直连 HTTPS。MariaDB 扩展实测 Typecho 1.3.0、PHP 8.5.2 和 MariaDB 12.0.2，细项及尚未验证的组合见兼容报告。正式站需启用固定 HTTPS URL 和正确 SMTP。正式部署由负责人决定。

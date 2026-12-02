@@ -59,8 +59,8 @@ try {
 }
 
 $columns = match ($tab) {
-    'logs' => ['时间', '类别', '状态或错误简码', '邮箱及脱敏网段'],
-    'grants' => ['授权 ID', '授权时间', '最后续期', '到期', '状态', '操作'],
+    'logs' => ['时间', '类别', '状态或错误简码', '操作对象', '访客 IP'],
+    'grants' => ['邮箱', '授权 ID', '授权时间', '最后续期', '到期', '状态', '操作'],
     default => ['邮箱', '状态', '首次验证', '最近验证', '授权记录', '备注', '操作'],
 };
 $styleUrl = Common::url(Plugin::NAME . '/assets/admin.css', Options::alloc()->pluginUrl)
@@ -163,11 +163,16 @@ include 'menu.php';
         </section>
     </div>
     <?php else: ?>
-        <?php if ($tab !== 'grants'): ?>
+        <?php if ($tab === 'grants' && $filter !== ''): ?>
+        <h3 class="nmv-detail-title"><?= $escape($filter) ?> · <a href="<?= $escape($url(['tab' => 'grants'])) ?>">查看全部授权</a></h3>
+        <?php endif; ?>
         <form class="nmv-form nmv-filter" method="get" action="<?= $escape($panelUrl) ?>">
             <input type="hidden" name="panel" value="<?= $escape(Plugin::PANEL) ?>">
             <input type="hidden" name="tab" value="<?= $escape($tab) ?>">
-            <label class="nmv-field">搜索 <input type="text" name="q" maxlength="150" value="<?= $escape($search) ?>"></label>
+            <label class="nmv-field"><?= $tab === 'logs' ? '搜索操作对象或访客 IP' : '搜索邮箱' ?> <input type="text" name="q" maxlength="150" value="<?= $escape($search) ?>"></label>
+            <?php if ($tab === 'grants'): ?>
+            <?php if ($filter !== ''): ?><input type="hidden" name="state" value="<?= $escape($filter) ?>"><?php endif; ?>
+            <?php else: ?>
             <label class="nmv-field">筛选 <select name="state">
                 <option value="">全部</option>
                 <?php $filters = $tab === 'emails' ? ['banned' => '封禁', 'verified' => '曾验证', 'unknown' => '未验证']
@@ -176,11 +181,9 @@ include 'menu.php';
                 <option value="<?= $escape($value) ?>"<?= $value === $filter ? ' selected' : '' ?>><?= $escape($label) ?></option>
                 <?php endforeach; ?>
             </select></label>
+            <?php endif; ?>
             <button type="submit" class="btn primary">筛选</button>
         </form>
-        <?php elseif ($filter !== ''): ?>
-        <h3 class="nmv-detail-title"><?= $escape($filter) ?></h3>
-        <?php endif; ?>
 
         <div class="nmv-table-wrap">
         <table class="typecho-list-table nmv-table" role="table">
@@ -194,9 +197,11 @@ include 'menu.php';
             <td role="cell" data-label="时间"><span><?= $escape($date($row['created_at'])) ?></span></td>
             <td role="cell" data-label="类别"><span><?= $escape(Settings::LOGS[$row['category']][2] ?? $row['category']) ?></span></td>
             <td role="cell" data-label="状态"><span class="nmv-status<?= in_array($row['event'], ['failed', 'unknown'], true) ? ' nmv-status-danger' : '' ?>"><?= $escape($row['event']) ?></span></td>
-            <td role="cell" data-label="邮箱及网段"><span><?= $escape($row['subject']) ?></span></td>
+            <td role="cell" data-label="操作对象"><span><?= $escape($row['subject'] === '' ? '—' : $row['subject']) ?></span></td>
+            <td role="cell" data-label="访客 IP"><span><?= $escape($row['visitor_ip'] ?? '—') ?></span></td>
             <?php elseif ($tab === 'grants'): ?>
             <?php $valid = !$row['revoked_at'] && $row['expires_at'] > time(); ?>
+            <td role="cell" data-label="邮箱"><span><?= $escape($row['email']) ?></span></td>
             <td role="cell" data-label="授权 ID"><span><?= (int) $row['id'] ?></span></td>
             <td role="cell" data-label="授权时间"><span><?= $escape($date($row['granted_at'])) ?></span></td>
             <td role="cell" data-label="最后续期"><span><?= $escape($date($row['renewed_at'])) ?></span></td>
@@ -205,7 +210,7 @@ include 'menu.php';
             <td role="cell" data-label="操作">
                 <?php if (!$row['revoked_at']): ?><details><summary>撤销授权</summary>
                     <?php $formStart('revoke'); ?>
-                    <input type="hidden" name="email" value="<?= $escape($filter) ?>">
+                    <input type="hidden" name="email" value="<?= $escape($row['email']) ?>">
                     <input type="hidden" name="grant" value="<?= (int) $row['id'] ?>">
                     <?php $formEnd('撤销此授权'); ?>
                 </details><?php else: ?><span>—</span><?php endif; ?>

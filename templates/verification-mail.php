@@ -10,8 +10,8 @@ return <<<'HTML'
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>确认评论邮箱</title>
 </head>
-<body style="margin:0;padding:0;background-color:#fff8e1;color:#4e342e;font-family:system-ui,'PingFang SC','Microsoft YaHei',sans-serif;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#fff8e1" style="background-color:#fff8e1;background-image:linear-gradient(145deg,#fff8e1,#fff0f5);">
+<body style="margin:0;padding:0;color:#4e342e;font-family:system-ui,'PingFang SC','Microsoft YaHei',sans-serif;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
         <tr>
             <td align="center" style="padding:28px 14px 32px;">
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;">

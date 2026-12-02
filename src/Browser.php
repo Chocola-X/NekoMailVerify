@@ -77,6 +77,12 @@ final class Browser
         return is_string($value) && preg_match('/^[a-f0-9]{64}$/D', $value) === 1;
     }
 
+    public static function visitorIp(): ?string
+    {
+        $address = $_SERVER['REMOTE_ADDR'] ?? null;
+        return is_string($address) && filter_var($address, FILTER_VALIDATE_IP) !== false ? $address : null;
+    }
+
     public static function network(string $address): string
     {
         $ip = @inet_pton($address);

@@ -14,7 +14,7 @@ final class Storage
 {
     public const PENDING_GRACE = 7 * 86400;
     private const SMTP_LEASE = 30;
-    private const SCHEMA_VERSION = 5;
+    private const SCHEMA_VERSION = 6;
 
     private string $prefix;
     private bool $mysql;
@@ -121,7 +121,8 @@ final class Storage
             $this->sql('CREATE INDEX {send_network_time} ON {send_events} (network, created_at)');
             $this->sql('CREATE TABLE {secrets} (name TEXT PRIMARY KEY, value TEXT NOT NULL)');
             $this->sql('CREATE TABLE {logs} (
-                id INTEGER PRIMARY KEY, category TEXT NOT NULL, event TEXT NOT NULL, created_at INTEGER NOT NULL, subject TEXT NOT NULL
+                id INTEGER PRIMARY KEY, category TEXT NOT NULL, event TEXT NOT NULL, created_at INTEGER NOT NULL,
+                subject TEXT NOT NULL, visitor_ip TEXT
             )');
             $this->sql('CREATE INDEX {logs_category_time} ON {logs} (category, created_at, id)');
             $this->sql("INSERT INTO {meta} (name,value) VALUES ('schema',?)", [self::SCHEMA_VERSION]);
@@ -189,6 +190,7 @@ final class Storage
         $this->createMariaDbTable('secrets', 'name VARCHAR(32) PRIMARY KEY, value MEDIUMTEXT NOT NULL');
         $this->createMariaDbTable('logs', 'id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             category VARCHAR(16) NOT NULL, event VARCHAR(32) NOT NULL, created_at BIGINT NOT NULL, subject TEXT NOT NULL,
+            visitor_ip VARCHAR(45),
             INDEX (category,created_at,id)');
 
         $this->sql("INSERT INTO {meta} (name,value) VALUES ('writer',0), ('schema',?)", [self::SCHEMA_VERSION]);
@@ -443,28 +445,28 @@ final class Storage
         return $settings === false ? [] : json_decode($settings, true, flags: JSON_THROW_ON_ERROR);
     }
 
-    public function log(string $category, string $event, string $subject, Settings $settings): void
+    public function log(string $category, string $event, string $subject, Settings $settings, ?string $visitorIp = null): void
     {
         if ($category === 'blocked' && (int) $this->sql("SELECT value FROM {meta} WHERE name='sample_blocked'")->fetchColumn() > time() - 60) {
             return;
         }
-        $this->write(function () use ($category, $event, $subject, $settings): void {
+        $this->write(function () use ($category, $event, $subject, $settings, $visitorIp): void {
             $now = time();
             if ($category === 'blocked' && !$this->stamp('sample_blocked', $now, 60)) {
                 return;
             }
-            $this->appendLog($category, $event, $subject, $settings, $now);
+            $this->appendLog($category, $event, $subject, $settings, $now, $visitorIp);
         });
     }
 
-    private function appendLog(string $category, string $event, string $subject, Settings $settings, int $now): void
+    private function appendLog(string $category, string $event, string $subject, Settings $settings, int $now, ?string $visitorIp = null): void
     {
         $limit = $settings->values['logCount_' . $category];
         $cutoff = $now - 86400 * $settings->values['logDays_' . $category];
         $this->pruneLog($category, $cutoff, $limit - 1);
         if ($this->sql('SELECT count(*) FROM {logs} WHERE category=?', [$category])->fetchColumn() < $limit) {
-            $this->sql('INSERT INTO {logs} (category,event,created_at,subject) VALUES (?,?,?,?)',
-                [$category, $event, $now, $subject]);
+            $this->sql('INSERT INTO {logs} (category,event,created_at,subject,visitor_ip) VALUES (?,?,?,?,?)',
+                [$category, $event, $now, $subject, $visitorIp]);
         }
     }
 
@@ -582,14 +584,14 @@ final class Storage
         $offset = max(0, min(1000, $page - 1)) * 30;
         $search = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search) . '%';
         if ($kind === 'logs') {
-            return $this->sql("SELECT category,event,created_at,subject FROM {logs}
-                WHERE (?='' OR category=?) AND subject LIKE ? ESCAPE '!'
-                ORDER BY id DESC LIMIT 31 OFFSET $offset", [$filter, $filter, $search])->fetchAll();
+            return $this->sql("SELECT category,event,created_at,subject,visitor_ip FROM {logs}
+                WHERE (?='' OR category=?) AND (subject LIKE ? ESCAPE '!' OR LOWER(visitor_ip) LIKE LOWER(?) ESCAPE '!')
+                ORDER BY id DESC LIMIT 31 OFFSET $offset", [$filter, $filter, $search, $search])->fetchAll();
         }
         if ($kind === 'grants') {
-            return $this->sql('SELECT g.id,g.granted_at,g.renewed_at,g.expires_at,g.revoked_at FROM {browser_grants} g
-                JOIN {emails} e ON e.id=g.email_id WHERE e.email=?
-                ORDER BY g.id DESC LIMIT 31 OFFSET ' . $offset, [$filter])->fetchAll();
+            return $this->sql("SELECT e.email,g.id,g.granted_at,g.renewed_at,g.expires_at,g.revoked_at FROM {browser_grants} g
+                JOIN {emails} e ON e.id=g.email_id WHERE (?='' OR e.email=?) AND LOWER(e.email) LIKE LOWER(?) ESCAPE '!'
+                ORDER BY g.id DESC LIMIT 31 OFFSET $offset", [$filter, $filter, $search])->fetchAll();
         }
         return $this->sql("SELECT e.email,e.note,e.first_verified_at,e.last_verified_at,e.banned,
             (SELECT count(*) FROM {browser_grants} g WHERE g.email_id=e.id AND g.revoked_at IS NULL AND g.expires_at>?) AS grants

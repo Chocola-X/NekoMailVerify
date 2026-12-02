@@ -1,0 +1,176 @@
+[
+  {
+    "width": 1280,
+    "name": "overview",
+    "viewport": 1280,
+    "page": 1280
+  },
+  {
+    "width": 1280,
+    "name": "emails",
+    "viewport": 1265,
+    "page": 1265
+  },
+  {
+    "width": 1280,
+    "name": "emails-actions",
+    "viewport": 1265,
+    "page": 1265
+  },
+  {
+    "width": 1280,
+    "name": "banned",
+    "viewport": 1280,
+    "page": 1280
+  },
+  {
+    "width": 1280,
+    "name": "empty",
+    "viewport": 1280,
+    "page": 1280
+  },
+  {
+    "width": 1280,
+    "name": "grants",
+    "viewport": 1280,
+    "page": 1280
+  },
+  {
+    "width": 1280,
+    "name": "grants-actions",
+    "viewport": 1280,
+    "page": 1280
+  },
+  {
+    "width": 1280,
+    "name": "grants-all",
+    "viewport": 1280,
+    "page": 1280
+  },
+  {
+    "width": 1280,
+    "name": "domains",
+    "viewport": 1265,
+    "page": 1265
+  },
+  {
+    "width": 1280,
+    "name": "logs",
+    "viewport": 1280,
+    "page": 1280
+  },
+  {
+    "width": 1280,
+    "name": "tools",
+    "viewport": 1280,
+    "page": 1280
+  },
+  {
+    "width": 1280,
+    "name": "settings",
+    "viewport": 1265,
+    "page": 1265
+  },
+  {
+    "width": 1280,
+    "name": "confirmation",
+    "viewport": 1280,
+    "page": 1280
+  },
+  {
+    "width": 1280,
+    "name": "plugins",
+    "viewport": 1280,
+    "page": 1280
+  },
+  {
+    "width": 390,
+    "name": "overview",
+    "viewport": 390,
+    "page": 390
+  },
+  {
+    "width": 390,
+    "name": "emails",
+    "viewport": 390,
+    "page": 390
+  },
+  {
+    "width": 390,
+    "name": "emails-actions",
+    "viewport": 390,
+    "page": 390
+  },
+  {
+    "width": 390,
+    "name": "banned",
+    "viewport": 390,
+    "page": 390
+  },
+  {
+    "width": 390,
+    "name": "empty",
+    "viewport": 390,
+    "page": 390
+  },
+  {
+    "width": 390,
+    "name": "grants",
+    "viewport": 390,
+    "page": 390
+  },
+  {
+    "width": 390,
+    "name": "grants-actions",
+    "viewport": 390,
+    "page": 390
+  },
+  {
+    "width": 390,
+    "name": "grants-all",
+    "viewport": 390,
+    "page": 390
+  },
+  {
+    "width": 390,
+    "name": "domains",
+    "viewport": 390,
+    "page": 390
+  },
+  {
+    "width": 390,
+    "name": "logs",
+    "viewport": 390,
+    "page": 390
+  },
+  {
+    "width": 390,
+    "name": "tools",
+    "viewport": 390,
+    "page": 390
+  },
+  {
+    "width": 390,
+    "name": "settings",
+    "viewport": 390,
+    "page": 390
+  },
+  {
+    "width": 390,
+    "name": "confirmation",
+    "viewport": 390,
+    "page": 390
+  },
+  {
+    "width": 390,
+    "name": "plugins",
+    "viewport": 390,
+    "page": 390
+  },
+  {
+    "width": 390,
+    "name": "confirmed-action",
+    "viewport": 390,
+    "page": 390
+  }
+]

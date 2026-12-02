@@ -62,6 +62,8 @@ final class Confirm extends Widget implements ActionInterface
                 if ($email !== null) {
                     $mode = 'success';
                     Plugin::record($store, $settings, 'confirmed', 'verified', $email);
+                } else {
+                    Plugin::record($store, $settings, 'blocked', 'confirm_rejected', '');
                 }
             }
         } catch (Throwable) {

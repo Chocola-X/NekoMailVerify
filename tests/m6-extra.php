@@ -39,7 +39,7 @@ $store = new Storage($pdo, 'alt_');
 $store->uninstall();
 $store->install();
 $store->install();
-check((int) $pdo->query("SELECT value FROM alt_nmv_meta WHERE name='schema'")->fetchColumn() === 5, 'Current alternate-prefix installation idempotent');
+check((int) $pdo->query("SELECT value FROM alt_nmv_meta WHERE name='schema'")->fetchColumn() === 6, 'Current alternate-prefix installation idempotent');
 $policy = new Settings(['emailCount' => 1, 'ipCount' => 1, 'siteCount' => 2, 'smtpParallel' => 8]);
 check(Browser::network('::ffff:192.0.2.1') === Browser::network('192.0.2.1'), 'IPv4-mapped equals IPv4');
 check(Browser::network('2001:db8:1234:4567::1') === Browser::network('2001:db8:1234:4567:abcd::2'), 'IPv6 /64 groups address changes');
@@ -123,6 +123,17 @@ $store->cleanup($logSettings, true);
 check(array_column($store->listRows('logs', 'Fixture', 'send', 1), 'event') === ['third']
     && $pdo->query('SELECT count(*) FROM alt_nmv_send_events')->fetchColumn() === $before,
     'Batched cleanup enforces log age and preserves safety quota records');
+$_SERVER['REMOTE_ADDR'] = '2001:db8:1234:5678::9a';
+$_SERVER['HTTP_X_FORWARDED_FOR'] = '192.0.2.10';
+$visitorIp = Browser::visitorIp();
+unset($_SERVER['REMOTE_ADDR'], $_SERVER['HTTP_X_FORWARDED_FOR']);
+check($visitorIp === '2001:db8:1234:5678::9a',
+    'Visitor IPv6 is complete and uses the server-provided address');
+$store->log('confirmed', 'verified', 'Active@example.test', $renewal, $visitorIp);
+check(array_column($store->listRows('logs', '5678::9A', '', 1), 'visitor_ip') === [$visitorIp],
+    'Full visitor IPv6 is searchable in the bounded logs');
+check(in_array('Active@example.test', array_column($store->listRows('grants', '', '', 1), 'email'), true),
+    'Default grant list includes qualified email rows');
 $store->saveOptions(['test' => str_repeat('临时域名', 12000)]);
 check(strlen($store->savedOptions()['test']) === 144000, 'Long settings round trip');
 $pdo->exec('DELETE FROM alt_nmv_send_events');

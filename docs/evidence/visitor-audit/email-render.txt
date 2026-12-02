@@ -1,0 +1,3 @@
+{"viewport":720,"document":720,"button":"打开邮箱确认页"}
+{"viewport":390,"document":390,"button":"打开邮箱确认页"}
+{"viewport":320,"document":320,"button":"打开邮箱确认页"}

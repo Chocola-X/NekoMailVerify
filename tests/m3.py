@@ -115,7 +115,10 @@ html = mime.get_body(preferencelist=("html",)).get_content()
 assert f'href="{origin}{confirm}#{token}"' in html
 assert '打开邮箱确认页' in html and '若非本人申请' in html and '48 小时' in html
 assert 'role="presentation"' in html and not re.search(r'<(?:img|script|link|iframe)\b', html, re.I)
+assert 'linear-gradient' not in html and re.search(r'<body style="[^"]*background', html) is None
 assert db.execute("SELECT count(*) FROM typecho_comments").fetchone()[0] == start_rows
+assert db.execute("SELECT visitor_ip FROM typecho_nmv_logs WHERE category='send' AND subject=? ORDER BY id DESC LIMIT 1",
+                  (address,)).fetchone() == ("127.0.0.1",)
 print("SMTP captured one real multipart message with matching HTML/plain confirmation link; 403 stored host-only browser cookie")
 
 with ThreadPoolExecutor(max_workers=4) as executor:
@@ -137,6 +140,8 @@ with ThreadPoolExecutor(max_workers=4) as executor:
     results = list(executor.map(lambda _: call(confirm, phone, {"token": token, "_nmv": csrf})[0], range(4)))
 assert sorted(results) == [200, 400, 400, 400], results
 assert not any(c.name.endswith("nmv_browser") for c in phone)
+assert db.execute("SELECT visitor_ip FROM typecho_nmv_logs WHERE category='confirmed' AND subject=? ORDER BY id DESC LIMIT 1",
+                  (address,)).fetchone() == ("127.0.0.1",)
 assert comment(address, desktop)[0] == 302
 print("GET/HEAD side-effect-free, origin/CSRF invalid rejected, concurrent token consumption exactly once, original browser only")
 with ThreadPoolExecutor(max_workers=4) as executor:
@@ -163,6 +168,8 @@ try:
     status, message, _ = comment(failed, failure_jar)
     assert status == 403 and "已达上限" in message
     assert db.execute("SELECT count(*) FROM typecho_nmv_send_events WHERE email=?", (failed,)).fetchone() == (1,)
+    assert db.execute("SELECT visitor_ip FROM typecho_nmv_logs WHERE category='smtp' AND subject=? ORDER BY id DESC LIMIT 1",
+                      (failed,)).fetchone() == ("127.0.0.1",)
     assert comment(address, desktop)[0] == 302
     print("Unreachable SMTP fails closed, reservation retained, authorized comments still work")
 finally:
