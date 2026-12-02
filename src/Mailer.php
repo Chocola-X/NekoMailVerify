@@ -92,7 +92,7 @@ final class DeadlineSmtp extends SMTP
         $result = parent::sendCommand($command, $commandstring, $expect);
         if ($command === 'DATA END') {
             $this->accepted = $result;
-            $this->awaitingDelivery = !$result && !preg_match('/^[45][0-9]{2} /', $this->getLastReply());
+            $this->awaitingDelivery = !$result && !preg_match('/^[45][0-9]{2}(?:[ -]|\r?\n)/', $this->getLastReply());
         }
         // The final DATA reply already determines delivery. Do not wait on QUIT.
         if ($command === 'DATA END' && $result) {
@@ -120,7 +120,7 @@ final class DeadlineSmtp extends SMTP
         do {
             $this->setDeadline();
             $line = fgets($this->smtp_conn, 1024);
-            if ($line === false || strlen($reply) > 16384) {
+            if ($line === false || !str_ends_with($line, "\n") || strlen($reply) + strlen($line) > 16384) {
                 throw new RuntimeException('SMTP reply interrupted');
             }
             $reply .= $line;

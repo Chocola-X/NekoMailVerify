@@ -17,3 +17,12 @@ Raw bearer absent in database
 New challenge available for bans test
 Unban cannot revive cancelled challenge
 Expired challenge cannot confirm
+Fixture authorized: Active@example.test
+Fixture authorized: Revoked@example.test
+Fixture authorized: Expiring@example.test
+Fixture authorized: Blocked@blocked.example.test
+Multi-email renewal had an eligible grant
+Eligible grant slides while other bindings remain independent
+Did not extend: Revoked@example.test
+Did not extend: Expiring@example.test
+Did not extend: Blocked@blocked.example.test

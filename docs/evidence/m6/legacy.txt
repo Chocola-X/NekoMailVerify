@@ -1,0 +1,7 @@
+SMTP captured one real multipart message and 403 stored host-only browser cookie
+Four concurrent duplicate applications reused pending challenge with one reservation
+GET/HEAD side-effect-free, origin/CSRF invalid rejected, concurrent token consumption exactly once, original browser only
+Concurrent per-network limits enforced, exactly one manually resent comment inserted
+Unreachable SMTP fails closed, reservation retained, authorized comments still work
+Both legacy filters enabled in isolated Typecho without Hunter network credentials; existing history cannot bypass browser proof
+After turning both old filters off in the fixture, native moderation and current credential still worked

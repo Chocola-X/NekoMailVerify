@@ -7,6 +7,7 @@ import re
 import secrets
 import sqlite3
 import ssl
+import sys
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import HTTPSHandler, HTTPCookieProcessor, HTTPRedirectHandler, ProxyHandler, Request, build_opener
@@ -48,10 +49,11 @@ def send(jar):
     }, {"X-Requested-With": "XMLHttpRequest", "X-Neko-Comment": "submit", "Referer": origin + root})
 
 
+starttls = "--starttls" in sys.argv
 with db:
     db.execute("UPDATE typecho_options SET value=? WHERE name='siteUrl'", (origin,))
     db.execute("UPDATE typecho_options SET value=? WHERE name='plugin:NekoMailVerify'", (json.dumps({
-        **json.loads(smtp), "smtpPort": 18666, "smtpSecurity": "ssl", "ipCount": 100, "siteCount": 100,
+        **json.loads(smtp), "smtpPort": 18670 if starttls else 18666, "smtpSecurity": "tls" if starttls else "ssl", "ipCount": 100, "siteCount": 100,
     }),))
 try:
     pc, phone = http.cookiejar.CookieJar(), http.cookiejar.CookieJar()
@@ -69,7 +71,8 @@ try:
             break
     else:
         raise AssertionError("missing TLS mail")
-    print("Nginx HTTPS and PHP-FPM set Secure host-only cookie on original 403; independently verified implicit TLS SMTP connection")
+    scheme = "STARTTLS" if starttls else "implicit TLS"
+    print(f"Nginx HTTPS and PHP-FPM set Secure host-only cookie on original 403; independently verified {scheme} SMTP connection")
     code, page, headers = call(route, phone)
     csrf = re.search(r'name="_nmv" value="([a-f0-9]+)"', page)[1]
     assert code == 200 and headers["Referrer-Policy"] == "no-referrer"

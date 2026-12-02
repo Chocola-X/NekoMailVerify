@@ -1,0 +1,7 @@
+SMTP captured one real multipart message and 403 stored host-only browser cookie
+Four concurrent duplicate applications reused pending challenge with one reservation
+GET/HEAD side-effect-free, origin/CSRF invalid rejected, concurrent token consumption exactly once, original browser only
+Concurrent per-network limits enforced, exactly one manually resent comment inserted
+Unreachable SMTP fails closed, reservation retained, authorized comments still work
+Guest homepage, authorized fresh access and allowed comment with notifier isolated: 0 IP connect/getaddrinfo calls
+Positive control: first request opened SMTP socket only after reservation

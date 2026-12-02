@@ -90,6 +90,9 @@ final class Plugin implements PluginInterface
 
     public static function configCheck(array $settings): void
     {
+        if (!Request::getInstance()->isPost()) {
+            throw new PluginException(_t('保存设置需要 POST 请求。'));
+        }
         require_once __DIR__ . '/src/EmailPolicy.php';
         require_once __DIR__ . '/src/Settings.php';
         try {

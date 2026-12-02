@@ -1,0 +1,4 @@
+empty: rejected; previous updated snapshot byte-identical
+oversized: rejected; previous updated snapshot byte-identical
+bad format: rejected; previous updated snapshot byte-identical
+unavailable: rejected; previous updated snapshot byte-identical

@@ -7,6 +7,6 @@
 - 停用和启用的普通游客首页、文章新增业务表 SQL 均为 0，未加载邮件库或域名索引。不需要续期的已授权访问同样为 0。普通页面 TTFB 的变化以实测原始样本为准。
 - 正常已授权评论的插件读为 1，写为 0，未加载本插件邮件库。域名索引实测约 1.05 MiB。Chromium 原评论请求链与 M0 基线一致。
 - SMTP 最终响应延迟 17 秒时，原 POST 约 14.35 秒进入未知状态，保留已占用额度。同时发 15 个首页请求，普通访问执行在其他进程，数据见原表。真实外部 DNS 解析器和所有 TLS 延迟组合未覆盖。
-- 独立 Nginx/PHP-FPM 四 worker TLS 测得完整评论流程和 FPM 池状态。HTTPS 测试池不作为上述 CLI A/B 样本。见 [TLS 与 FPM](evidence/m6/https-fpm.txt)。
+- 独立 Nginx/PHP-FPM 四 worker TLS 测得完整评论流程和 FPM 池状态。HTTPS 测试池不作为上述 CLI A/B 样本。另做 FPM OPcache 冷/热测试，停用/启用首次首页为 179.23/162.11 ms，24 次热首页的 p50/p95 分别为 9.57/14.62 ms 和 8.94/12.96 ms。四次 TLS SMTP 都等待最终应答时，四个 FPM worker 全满，普通首页 TTFB 为 14,374.56 ms。同步发送有明确容量代价。见 [FPM 样本](evidence/m6/fpm-load.txt)。
 
-SQLite 文件、记录数、TTFB 分位数、CPU、堆内存、SQL 次数和耗时见原始测量。没有在真实站点、真实邮件服务、热 FPM OPcache A/B 或高并发长期负载上验证性能。统计样本量和模型不足以估计生产尾延迟。
+SQLite 文件、记录数、TTFB 分位数、CPU、堆内存、SQL 次数和耗时见原始测量。原普通与获准评论在暂时隔离 CommentNotifier 后，通过进程观察器看到零 IP connect 和 getaddrinfo 调用；首次申请 SMTP 可被捕获。见 [连接证据](evidence/m6/network.txt)。没有在真实站点、真实邮件服务或长期生产负载上测量。统计样本量和模型不足以估计生产尾延迟。

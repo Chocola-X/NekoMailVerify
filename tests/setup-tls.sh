@@ -3,6 +3,7 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
 fixture=$(realpath .runtime)
+cp fixture-opcache.php "$fixture/site/fixture-opcache.php"
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=127.0.0.1' \
   -addext 'subjectAltName=IP:127.0.0.1' -keyout "$fixture/tls-test.key" -out "$fixture/tls-test.crt" 2>/dev/null
 cat > "$fixture/fpm.conf" <<CONFIG
@@ -15,6 +16,7 @@ listen = 127.0.0.1:18667
 pm = static
 pm.max_children = 4
 pm.status_path = /fixture-fpm-status
+pm.status_listen = 127.0.0.1:18668
 php_admin_flag[log_errors] = on
 php_admin_value[error_log] = $fixture/fpm-php.log
 php_admin_value[openssl.cafile] = $fixture/tls-test.crt
@@ -42,7 +44,7 @@ http {
     location = /fixture-fpm-status {
       include /etc/nginx/fastcgi_params;
       fastcgi_param SCRIPT_FILENAME \$document_root/index.php;
-      fastcgi_pass 127.0.0.1:18667;
+      fastcgi_pass 127.0.0.1:18668;
     }
     location ~ \\.php\$ {
       include /etc/nginx/fastcgi_params;

@@ -1,6 +1,6 @@
 # v2.0 验收证据
 
-目标功能在 Typecho 1.3.0、NekoEcho、PHP 8.5.2、PDO SQLite 上隔离测量。已有主题批准修复。每个编号记录最近可复核的覆盖范围。标「部分」的编号仍待完整验收。
+目标功能在 Typecho 1.3.0、NekoEcho、PHP 8.5.2、PDO SQLite 上隔离测量。已有主题批准修复。每个编号对应可复核的隔离实测。正式站的 SMTP、反代及既有配置仍由负责人验证和决定。
 
 | 项 | 结果与证据 |
 |---|---|
@@ -10,29 +10,29 @@
 | A04 | 通过，GET/HEAD 不授权，独立移动上下文主动确认只授权原浏览器。[M3](evidence/m3/http-smtp.txt) · [M4](evidence/m4/browser.json) |
 | A05 | 通过，桌面手动重试走原请求与审核通知。[M4](evidence/m4/browser.json) · [M1 DB](evidence/m1-approved/comments.txt) |
 | A06 | 通过，伪造记忆邮箱及随机 Cookie 不放行，确认设备无凭证且不能用原浏览器授权。[M2](evidence/m2/http.txt) · [M3](evidence/m3/http-smtp.txt) |
-| A07 | 部分，M2 检查一凭证不能冒用不同邮箱，完整双邮箱均授权后独立撤销未执行。[M2](evidence/m2/http.txt) |
+| A07 | 通过，同一浏览器真实验证两个邮箱，撤销其中一个保留另一绑定。[多邮箱](evidence/m6/race-bindings.txt) |
 | A08 | 通过，过期、随机、重用、并发只一次及预扫描测试。[状态用例](evidence/m6/security-state.txt) · [HTTP](evidence/m3/http-smtp.txt) |
 | A09 | 通过，实际 SQLite 三维滑动边界及耗尽后原链接确认。[额度](evidence/m6/security-state.txt) |
 | A10 | 通过，原 HTTP 多 worker 争用额度及已知失败不退款，慢 SMTP 时其他 worker 仍处理页面和预留已提交。[并发](evidence/m3/http-smtp.txt) · [性能](evidence/m6/performance.jsonl) |
 | A11 | 通过，IPv6 /64、IPv4-mapped 归一，转发头不参与真实额度。[归一](evidence/m6/security-state.txt) · [HTTP](evidence/m6/routing.txt) |
 | A12 | 通过，SMTP 不可达、延迟最终回复和数据库失败均拒绝并区分状态。[M2](evidence/m2/http.txt) · [M3](evidence/m3/http-smtp.txt) · [超时](evidence/m6/performance.jsonl) |
-| A13 | 部分，封禁、解封、单项撤销和取消验证实测，未测完整管理员请求与确认同时竞争。[M2](evidence/m2/http.txt) · [状态](evidence/m6/security-state.txt) |
-| A14 | 部分，域名规则优先级及真实评论已测，固定名单更新后未重跑统一三入口矩阵。[规则](evidence/m2/sqlite.txt) · [HTTP](evidence/m2/http.txt) |
-| A15 | 部分，固定源更新锁并发拒绝、旧名单离线使用通过，未测受控空及超大实际响应。[日志](evidence/m5/admin-logs.txt) |
-| A16 | 部分，后台读取、权限、CSRF、转义已测，完整跨页筛选和大数据未测。[后台](evidence/m5/admin-logs.txt) |
+| A13 | 通过，单项撤销、封禁与解封，再以独立 HTTP 请求竞争确认。封禁后没有有效授权，解封不复活旧链接。[M2](evidence/m2/http.txt) · [竞争](evidence/m6/race-bindings.txt) |
+| A14 | 通过，域名边界和黑白优先级及自定义策略同时作用于申请、确认和评论。[规则](evidence/m2/sqlite.txt) · [真实请求](evidence/m6/race-bindings.txt) |
+| A15 | 通过，固定 HTTPS 受控源的成功、空、超大、格式错误及 503 均验证，失败字节不变，并行更新锁拒绝竞争。[受控源](evidence/m6/domain-update.txt) · [并发锁](evidence/m5/admin-logs.txt) |
+| A16 | 通过，管理员校验、CSRF、转义、30/5/0 分页、筛选和真实总览。[操作](evidence/m5/admin-logs.txt) · [分页](evidence/m6/admin-regression.txt) · [截图](evidence/m5/admin-overview.png) |
 | A17 | 通过，原点击、Ctrl+Enter、PJAX、局部刷新、触控及嵌套回复。[兼容报告](THEME_COMPATIBILITY.md) |
-| A18 | 部分，真实 CommentNotifier 同时启用，拒绝无通知、成功保留通知；两种装载顺序及旧 Hunter 共存未全测。[M0](evidence/m0-smtp.txt) · [M1](evidence/m1-approved/smtp.txt) |
+| A18 | 通过，真实 CommentNotifier 两种装载顺序，拒绝只发验证邮件，成功保留原通知；隔离测试旧过滤器启停和原审核。[装载](evidence/m6/admin-regression.txt) · [旧插件](evidence/m6/legacy.txt) |
 | A19 | 通过本地实际拓扑，根路径 HTTPS、独立子目录非 rewrite 及无可信代理时拒绝伪造头已测。其它反代和主题未声明兼容。[TLS](evidence/m6/https-fpm.txt) · [路径](evidence/m6/routing.txt) |
-| A20 | 部分，真实停用/再启用、数据及配置保留、备库迁移和非默认 SQLite 前缀方法已测试。[M2](evidence/m2/http.txt) · [迁移](evidence/m6/security-state.txt) |
+| A20 | 通过，后台启停、迁移、干净 ZIP 安装、Typecho 自定义前缀和备份恢复实测。[SQLite](evidence/m6/security-state.txt) · [试装](evidence/release-smoke.txt) |
 | A21 | 通过，实际管理员、普通账户邮箱及伪造身份。[M2](evidence/m2/http.txt) |
-| A22 | 部分，后台备注转义、参数绑定、CSRF、令牌只存哈希及不带进 URL 请求已测，完整恶意输入矩阵未执行。[M5](evidence/m5/admin-logs.txt) · [安全状态](evidence/m6/security-state.txt) |
-| A23 | 部分，普通访问可续期已测，完整浏览器重启和换公网 IP 未测。[M4](evidence/m4/lifecycle.txt) |
-| A24 | 部分，有效 Cookie 和 3650 天续期、撤销与四 worker 已测，未测完整多邮箱组合。[M4](evidence/m4/lifecycle.txt) |
+| A22 | 通过隔离输入矩阵，后台转义、SQL 特殊值、CRLF/NUL、CSRF、外部 redirect 参数与令牌哈希检查。[输出](evidence/m5/admin-logs.txt) · [参数](evidence/m6/admin-regression.txt) · [数据库](evidence/m6/security-state.txt) |
+| A23 | 通过，真实 Chromium 关闭再启动后保留凭证并发表评论，实际切换到另一环回源地址后仍获准，普通访问可续期。[浏览器](evidence/m6/restart.txt) · [续期](evidence/m4/lifecycle.txt) |
+| A24 | 通过，首次升级、四 worker 条件更新及多邮箱绑定位点，过期、被撤销、域名禁用授权未延长。[访问](evidence/m4/lifecycle.txt) · [多邮箱](evidence/m6/security-state.txt) |
 | A25 | 通过，普通及有效提示访问均 0 业务查询/写入、0 邮件库、0 索引加载。[A/B](evidence/m6/performance.jsonl) |
-| A26 | 通过隔离样本，原请求数量、一次索引读、无本插件 SMTP 加载。[浏览器](evidence/m4/browser.json) · [A/B](evidence/m6/performance.jsonl) |
+| A26 | 通过，浏览器请求数量不变、一次索引读、无新增 SMTP 库加载，并用进程网络观察验证零连接及解析调用。[浏览器](evidence/m4/browser.json) · [A/B](evidence/m6/performance.jsonl) · [连接](evidence/m6/network.txt) |
 | A27 | 通过，日志时间与条数及手动清理保留发送预留。[后台](evidence/m5/admin-logs.txt) |
-| A28 | 部分，十二次 HTTP 拦截与独立写入硬上限已验证，长时间洪泛未测。[后台](evidence/m5/admin-logs.txt) |
-| A29 | 部分，慢 SMTP 延迟与同时页面已实测，FPM 状态与直连 TLS 实测；真实流量池饱和边界未测。[性能报告](PERFORMANCE_REPORT.md) |
+| A28 | 通过，100 次并发受限提交未增加预约，最多新增一条样本，独立运行日志条数限制已测。[压力](evidence/m6/admin-regression.txt) · [日志](evidence/m5/admin-logs.txt) |
+| A29 | 通过专项测量，分别覆盖不可达、结果不明、冷/热 FPM 和四 worker 真实 TLS SMTP 饱和；饱和时普通首页延迟约 14.37 秒。[性能报告](PERFORMANCE_REPORT.md) · [原始 FPM](evidence/m6/fpm-load.txt) |
 | A30 | 通过，真实确认邮件警告、独立浏览器点击、确认无第三方资源、no-store/no-referrer。[M3](evidence/m3/http-smtp.txt) · [M4](evidence/m4/m4-confirm.png) |
 
 脚本与复现入口在 [环境基线](ENVIRONMENT.md)、各阶段报告和 `tests/`。测试使用环回受控邮件，没有向真实评论者发送。

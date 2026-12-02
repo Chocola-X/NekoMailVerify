@@ -1,0 +1,7 @@
+SMTP captured one real multipart message and 403 stored host-only browser cookie
+Four concurrent duplicate applications reused pending challenge with one reservation
+GET/HEAD side-effect-free, origin/CSRF invalid rejected, concurrent token consumption exactly once, original browser only
+Concurrent per-network limits enforced, exactly one manually resent comment inserted
+Unreachable SMTP fails closed, reservation retained, authorized comments still work
+Chromium process restart reused persisted credential and submitted without reverification
+Credential remained usable after real change of connection source IP

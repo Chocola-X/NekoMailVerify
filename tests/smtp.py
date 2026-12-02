@@ -15,7 +15,8 @@ class Sink(socketserver.StreamRequestHandler):
         data = False
         auth = False
         message = bytearray()
-        for line in self.rfile:
+        extended = "--starttls" in sys.argv
+        while line := self.rfile.readline():
             command = line.strip()
             if data:
                 if command != b".":
@@ -31,8 +32,17 @@ class Sink(socketserver.StreamRequestHandler):
                 if recipient.startswith(b"slow-"):
                     time.sleep(17)
                 reply = b"250 accepted"
+            elif command == b"STARTTLS" and extended:
+                self.wfile.write(b"220 Ready to start TLS\r\n")
+                tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                tls.load_cert_chain(OUT.parent / "tls-test.crt", OUT.parent / "tls-test.key")
+                self.connection = tls.wrap_socket(self.connection, server_side=True)
+                self.rfile = self.connection.makefile("rb")
+                self.wfile = self.connection.makefile("wb", buffering=0)
+                extended = False
+                continue
             elif command.startswith((b"EHLO ", b"HELO ")):
-                reply = b"250-localhost\r\n250 AUTH PLAIN"
+                reply = b"250-localhost\r\n250-STARTTLS\r\n250 AUTH PLAIN" if extended else b"250-localhost\r\n250 AUTH PLAIN"
             elif command == b"AUTH PLAIN":
                 auth = True
                 reply = b"334"
@@ -68,5 +78,5 @@ class TlsServer(Server):
 
 
 tls_enabled = "--tls" in sys.argv
-with (TlsServer if tls_enabled else Server)(("127.0.0.1", 18666 if tls_enabled else 18663), Sink) as server:
+with (TlsServer if tls_enabled else Server)(("127.0.0.1", 18666 if tls_enabled else (18670 if "--starttls" in sys.argv else 18663)), Sink) as server:
     server.serve_forever()

@@ -272,7 +272,7 @@ final class Storage
     public function renew(string $hash, int $now, Settings $settings, int $interval): ?int
     {
         return $this->write(function () use ($hash, $now, $settings, $interval): ?int {
-            $rows = $this->sql('SELECT g.id,g.renewed_at,g.expires_at,e.email FROM {browser_grants} g
+            $rows = $this->sql('SELECT g.id,g.renewed_at,g.expires_at,b.expires_at AS cookie_expiry,e.email FROM {browser_grants} g
                 JOIN {browsers} b ON b.hash=g.browser_hash
                 JOIN {emails} e ON e.id=g.email_id
                 WHERE g.browser_hash=? AND g.revoked_at IS NULL AND g.expires_at>? AND b.expires_at>? AND e.banned=0',
@@ -291,7 +291,7 @@ final class Storage
                     $expiry = $target;
                     $changed = true;
                 }
-                $maxExpiry = max($maxExpiry ?? 0, $expiry);
+                $maxExpiry = max($maxExpiry ?? 0, $expiry, (int) $row['cookie_expiry']);
             }
             if ($changed) {
                 $this->sql('UPDATE {browsers} SET expires_at=max(expires_at,?) WHERE hash=?', [$maxExpiry, $hash]);

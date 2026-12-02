@@ -1,0 +1,1 @@
+Captured four authenticated states: overview, empty query, bans, failed SMTP.

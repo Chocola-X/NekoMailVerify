@@ -18,7 +18,7 @@ Typecho 1.3.0 / PDO SQLite 的 NekoEcho 评论邮箱准入插件。首次合法�
 
 仅在本人刚在本站申请验证时确认。误确认可能授予他人浏览器用自己的邮箱评论的权利。打开邮件链接或扫描 GET 不会认证，必须主动点确认。浏览器需支持确认页的局部脚本，令牌保留在 URL fragment 并从地址栏清除。清除申请浏览器 Cookie 后需要重新申请。站点基于 Cookie 识别授权，复制 Cookie 等同泄漏凭证。
 
-服务端默认滑动 3650 天，满足条件的 PHP 访问最短每 7 天延长一次。浏览器往往有更短的物理 Cookie 生命周期；缓存或 CDN 未到达 PHP 的访问不会触发续期。插件不会新增普通评论的前端请求。首次同步 SMTP 可能占用 worker 数秒，测试结果见 [性能报告](docs/PERFORMANCE_REPORT.md)。邮箱验证不保证消息最终进收件箱。
+服务端默认滑动 3650 天，满足条件的 PHP 访问最短每 7 天延长一次。浏览器往往有更短的物理 Cookie 生命周期；缓存或 CDN 未到达 PHP 的访问不会触发续期。插件不会新增普通评论的前端请求。首次同步 SMTP 可能占用 worker 数秒，测试结果见 [性能报告](docs/PERFORMANCE_REPORT.md)。邮箱验证不保证消息最终进收件箱。测得四个同步 SMTP 请求可占满四 worker 池。部署时可在既有 Web 服务器上针对原评论入口配置请求级限流，本插件的邮件额度不能代替服务器容量保护。
 
 ## 管理与故障排查
 
@@ -32,4 +32,4 @@ Typecho 1.3.0 / PDO SQLite 的 NekoEcho 评论邮箱准入插件。首次合法�
 
 明确决定清空插件数据时，先停用并备份，再运行 `php usr/plugins/NekoMailVerify/bin/uninstall.php --confirm=DROP-NEKOMAILVERIFY-DATA`，随后删除插件目录。脚本仅清除当前 Typecho 表前缀下的 NekoMailVerify 表。
 
-PHPMailer 按 LGPL 2.1 提供，原始版本和哈希见 <vendor/PHPMailer/SOURCE.md>。域名快照按 CC0 1.0 分发，出处见 <data/DOMAIN_SOURCE.md>。
+PHPMailer 按 LGPL 2.1 提供，原始版本和哈希见 [PHPMailer 来源](vendor/PHPMailer/SOURCE.md)。域名快照按 CC0 1.0 分发，出处见 [域名来源](data/DOMAIN_SOURCE.md)。
