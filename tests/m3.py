@@ -111,8 +111,12 @@ mime = email.message_from_bytes((set(runtime.glob("fixture-mail-*.eml")) - mail_
 body = mime.get_body(preferencelist=("plain",)).get_content()
 assert "若非本人申请" in body
 token = re.search(re.escape(origin) + r"/neko-mail-verify-confirm#([a-f0-9]{64})", body)[1]
+html = mime.get_body(preferencelist=("html",)).get_content()
+assert f'href="{origin}{confirm}#{token}"' in html
+assert '打开邮箱确认页' in html and '若非本人申请' in html and '48 小时' in html
+assert 'role="presentation"' in html and not re.search(r'<(?:img|script|link|iframe)\b', html, re.I)
 assert db.execute("SELECT count(*) FROM typecho_comments").fetchone()[0] == start_rows
-print("SMTP captured one real multipart message and 403 stored host-only browser cookie")
+print("SMTP captured one real multipart message with matching HTML/plain confirmation link; 403 stored host-only browser cookie")
 
 with ThreadPoolExecutor(max_workers=4) as executor:
     duplicates = list(executor.map(lambda _: comment(address, desktop), range(4)))

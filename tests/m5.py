@@ -5,6 +5,7 @@ import http.cookiejar
 import json
 import re
 import time
+from email import message_from_bytes, policy
 from m3 import call, comment, db, origin, runtime, address
 
 admin = http.cookiejar.CookieJar()
@@ -38,14 +39,29 @@ action("ban", email="registered@example.test")
 assert "封禁" in call(panel + "&tab=emails&state=banned&q=registered", admin)[1]
 action("smtp_password", smtpPassword="fixture-non-secret-value")
 assert "fixture-non-secret-value" not in call(panel + "&tab=tools", admin)[1]
-action("smtp_test")
-action("smtp_test", 429)
 events_before = db.execute("SELECT count(*) FROM typecho_nmv_send_events").fetchone()
+mail_before = set(runtime.glob("fixture-mail-*.eml"))
+audit_before = db.execute("SELECT count(*) FROM typecho_nmv_logs WHERE category='admin' AND event='smtp_test_sent'").fetchone()[0]
+assert call("/neko-mail-verify-admin", form={"operation": "smtp_test", "_nmv": token, "confirm": "yes"})[0] == 403
+action("smtp_test", 403, _nmv="invalid")
+action("smtp_test", 400, confirm="no")
+assert set(runtime.glob("fixture-mail-*.eml")) == mail_before
+action("smtp_test", email="ignored@example.test")
+action("smtp_test")
+test_messages = set(runtime.glob("fixture-mail-*.eml")) - mail_before
+assert len(test_messages) == 2
+for path in test_messages:
+    message = message_from_bytes(path.read_bytes(), policy=policy.default)
+    assert message["To"].addresses[0].addr_spec == "owner@example.test"
+    assert "SMTP 测试" in str(message["Subject"])
+    assert "/neko-mail-verify-confirm" not in message.get_body(preferencelist=("plain",)).get_content()
+assert db.execute("SELECT count(*) FROM typecho_nmv_logs WHERE category='admin' AND event='smtp_test_sent'").fetchone()[0] == audit_before + 2
+assert db.execute("SELECT count(*) FROM typecho_nmv_send_events").fetchone() == events_before
 action("reset_email", email=address)
 action("reset_network", address="127.0.0.1")
 assert db.execute("SELECT count(*) FROM typecho_nmv_send_events").fetchone() == events_before
 assert db.execute("SELECT count(*) FROM typecho_nmv_logs WHERE category='admin' AND event LIKE 'reset_%'").fetchone() == (2,)
-print("Authenticated dashboard, escaping, audit and independent test email throttle passed")
+print("Two immediate admin tests reached the account mailbox without spending comment quota; unauthorized requests sent nothing")
 
 now = int(time.time())
 saved = json.loads(db.execute("SELECT value FROM typecho_options WHERE name='plugin:NekoMailVerify'").fetchone()[0])

@@ -92,15 +92,12 @@ final class Action extends Widget implements ActionInterface
                     $notice = 'SMTP 密码设置已保存。';
                     break;
                 case 'smtp_test':
-                    if (!$store->testSlot()) {
-                        throw new Exception('SMTP 测试额度已用，请稍后再试。', 429);
-                    }
                     $subject = EmailPolicy::normalize($user->mail);
                     require_once __DIR__ . '/src/Mailer.php';
                     $status = Mailer::send($settings, $store->secret(), $subject, null);
                     $operation .= '_' . $status;
                     $notice = match ($status) {
-                        'sent' => 'SMTP 已接受测试邮件。',
+                        'sent' => 'SMTP 已接收测试邮件，请在管理员邮箱中确认是否收到。',
                         'failed' => '测试邮件发送失败。',
                         default => '测试邮件发送结果未确认。',
                     };

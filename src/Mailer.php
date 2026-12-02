@@ -44,18 +44,23 @@ final class Mailer
             $mail->Encoding = PHPMailer::ENCODING_BASE64;
             $mail->setFrom($options['fromAddress'], $options['fromName']);
             $mail->addAddress($email);
-            $mail->Subject = '确认评论邮箱';
             $mail->isHTML(true);
-            $ttl = $options['tokenHours'];
-            $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-            $instructions = "在 {$ttl} 小时内确认。确认后回到发起申请的浏览器，再次手动发送评论。若已清除该浏览器的 Cookie，请重新申请。";
-            $mail->Body = '<p><strong>' . $escape(self::WARNING) . '</strong></p><p><a href="' . $escape($url ?? '')
-                . '">打开邮箱确认页</a></p><p>' . $escape($instructions) . '</p>';
-            $mail->AltBody = self::WARNING . "\n\n" . $url . "\n\n" . $instructions;
             if ($url === null) {
                 $mail->Subject = 'NekoMailVerify SMTP 测试';
                 $mail->Body = '<p>这是一封由管理员申请的 SMTP 测试邮件。</p>';
                 $mail->AltBody = '这是一封由管理员申请的 SMTP 测试邮件。';
+            } else {
+                $mail->Subject = '确认评论邮箱';
+                $ttl = $options['tokenHours'];
+                $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                $mail->Body = strtr(require __DIR__ . '/../templates/verification-mail.php', [
+                    '{{confirmationUrl}}' => $escape($url),
+                    '{{warning}}' => $escape(self::WARNING),
+                    '{{hours}}' => (string) $ttl,
+                ]);
+                $mail->AltBody = "确认评论邮箱\n\n" . self::WARNING . "\n\n"
+                    . "请在 {$ttl} 小时内打开以下链接，并在确认页面点击按钮：\n" . $url
+                    . "\n\n确认后回到发起申请的浏览器，再次手动发送评论。若已清除该浏览器的 Cookie，请重新申请。";
             }
             $mail->send();
             return 'sent';

@@ -1,0 +1,9 @@
+SMTP captured one real multipart message with matching HTML/plain confirmation link; 403 stored host-only browser cookie
+Four concurrent duplicate applications reused pending challenge with one reservation
+GET/HEAD side-effect-free, origin/CSRF invalid rejected, concurrent token consumption exactly once, original browser only
+Concurrent per-network limits enforced, manually resent comment entered moderation as a reply
+Unreachable SMTP fails closed, reservation retained, authorized comments still work
+Reactivation kept settings and authorized the original browser without reserving another email
+Two immediate admin tests reached the account mailbox without spending comment quota; unauthorized requests sent nothing
+Independent age/count retention, security quotas preserved and sampled flood bounded
+Concurrent domain update refused; offline snapshot untouched

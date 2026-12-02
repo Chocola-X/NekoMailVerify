@@ -104,7 +104,6 @@ $notes = array_column($store->listRows('emails', 'ACTIVE@', '', 1), 'note', 'ema
 check($notes === ['active@example.test' => '大小写独立', 'Active@example.test' => '备注更新 🐱']
     && $store->lookup('active@example.test', $browserHash, time())['grant_id'] === null,
     'Email identity preserves local-part case and admin search remains case insensitive');
-check($store->testSlot() && !$store->testSlot(), 'Admin test slot is consumed once');
 $store->resetRate('Revoked@example.test', false, 'Reset fixture', $renewal);
 $new = $store->reserve('Revoked@example.test', $cookie, $ip, $renewal);
 check($new['state'] === 'new' && $store->confirm(hash('sha256', $new['token']), $renewal) === 'Revoked@example.test',

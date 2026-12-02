@@ -515,11 +515,6 @@ final class Storage
         $this->sql("DELETE FROM {{$table}} WHERE $key IN ($batch)", $params);
     }
 
-    public function testSlot(): bool
-    {
-        return $this->write(fn (): bool => $this->stamp('test_mail', time(), 3600));
-    }
-
     private function stamp(string $name, int $now, int $interval): bool
     {
         if ($this->mysql) {

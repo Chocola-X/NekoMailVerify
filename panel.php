@@ -147,7 +147,7 @@ include 'menu.php';
         </section>
         <section class="nmv-card">
             <h3>测试邮件</h3>
-            <p class="nmv-muted">发往当前管理员邮箱，每小时最多一封。</p>
+            <p class="nmv-muted">发往当前管理员的账户邮箱。修改 SMTP 设置后可立即重发测试。</p>
             <?php $formStart('smtp_test'); $formEnd('发送 SMTP 测试'); ?>
         </section>
         <section class="nmv-card">
