@@ -39,3 +39,9 @@ chromium --headless --no-proxy-server '--host-resolver-rules=MAP * ~NOTFOUND, EX
 | 既有审核和 CommentNotifier 同步 SMTP | 隔离基线已测，插件共存需 M1 及后续复测 |
 | 现有 CommentFilter 与 EmailVerifyer 同时启用 | 已核对本机注册，完整共存待测 |
 | 其他主题或数据库、HTTPS、可信代理、子目录 | 待验证 |
+
+## M3–M7 复测入口
+
+首次从源码准备产品副本使用 `bash tests/setup.sh` 和 `bash tests/prepare-product.sh`。后一个脚本只在隔离配置加入环回 HTTP 和虚构 SMTP 凭据。启动本节上文的隔离站、SMTP 和 Chromium 后，`tests/m3.py` 会经真实后台启用插件并配置隔离 SMTP。依次可运行 `tests/m4.py`、`tests/m4-browser.mjs`、`tests/m5.py`。复用副本时使用测试报告对应的隔离数据条件，逐个执行会写同一测试库的脚本。
+
+TLS 与 FPM 复测先运行 `bash tests/setup-tls.sh`，按生成的本地配置启动 nginx、php-fpm、`python tests/smtp.py --tls` 和 `python tests/smtp.py --starttls`。不关联原站配置或监听端口。用 `python tests/https-fpm.py`、`python tests/https-fpm.py --starttls` 和 `python tests/fpm-load.py` 复测。可离线安装 ZIP 由 `bash tests/package.sh` 生成，`bash tests/release-smoke.sh` 及追加 `alternate_` 前缀的同一命令在新库验收。

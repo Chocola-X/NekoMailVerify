@@ -4,7 +4,7 @@
 - [x] PHPMailer v7.3.0 源码及 LGPL 2.1 许可证，隔离命名空间。
 - [x] 固定临时域名快照及 CC0 许可证，离线查询。
 - [x] 已批准的 NekoEcho 门禁修复，隔离 Chromium、SMTP、HTTPS 和多 worker 实测。
-- [x] 隔离试装 ZIP，具体记录见 [安装验收](evidence/release-smoke.txt)。
+- [x] 隔离试装 ZIP，见 [安装验收](evidence/release-smoke.txt)、[ZIP HTTP 复测](evidence/release-http.txt) 与 [ZIP 浏览器复测](evidence/release-browser.json)。
 - [x] 隔离目标环境 P0 实测覆盖，见 [验收矩阵](TEST_REPORT.md)。
 - [ ] 负责人生产上线和旧插件处置决定。
 
