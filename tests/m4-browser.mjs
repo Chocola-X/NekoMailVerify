@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 
@@ -8,6 +8,7 @@ const origin = 'http://127.0.0.1:18660';
 const address = `browser-${randomBytes(5).toString('hex')}@example.test`;
 const styleReview = process.argv.includes('--style-review');
 const dialogueGate = process.argv.includes('--dialogue-gate');
+const messageReview = process.argv.includes('--messages');
 const backgroundPath = process.env.NMV_CONFIRM_BACKGROUND_PATH;
 const info = await fetch('http://127.0.0.1:18662/json/version').then(res => res.json());
 const ws = new WebSocket(info.webSocketDebuggerUrl);
@@ -65,8 +66,8 @@ async function tab(width, height) {
     };
 }
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-async function waitFor(tab, expression) {
-    for (let i = 0; i < 120; i++) {
+async function waitFor(tab, expression, attempts = 120) {
+    for (let i = 0; i < attempts; i++) {
         try {
             const value = await tab.js(expression);
             if (value) return value;
@@ -79,6 +80,124 @@ async function snap(tab, filename) {
     const result = await tab.send('Page.captureScreenshot', { format: 'png' });
     writeFileSync(new URL(filename, runtime), Buffer.from(result.data, 'base64'));
 }
+async function submit(tab, email) {
+    await tab.send('Page.navigate', { url: origin + '/archives/1/' });
+    await waitFor(tab, "document.querySelector('#comment-form')?.dataset.nekoSubmitBound === 'true'");
+    await tab.js(`(() => {
+        const form = document.querySelector('#comment-form');
+        form.elements.author.value = 'Fixture browser';
+        form.elements.mail.value = ${JSON.stringify(email)};
+        form.elements.text.value = 'Fixture message states';
+        form.querySelector('[data-neko-comment-submit]').click();
+    })()`);
+}
+async function reviewMessages() {
+    const db = new URL('site/usr/fixture.db', runtime).pathname;
+    const sql = command => execFileSync('sqlite3', ['-cmd', '.timeout 3000', db, command], { encoding: 'utf8' }).trim();
+    const old = sql("SELECT value FROM typecho_options WHERE name='plugin:NekoMailVerify'");
+    const requireMail = sql("SELECT value FROM typecho_options WHERE name='commentsRequireMail'");
+    const setting = patch => sql(`UPDATE typecho_options SET value='${JSON.stringify(patch).replaceAll("'", "''")}'
+        WHERE name='plugin:NekoMailVerify'`);
+    const base = { smtpHost: '127.0.0.1', smtpPort: 18663, smtpUser: 'fixture', fromAddress: 'sender@example.test',
+        emailCount: 10, ipCount: 10, siteCount: 40, useBuiltInDomains: '1' };
+    const mailbox = key => `${key}-${address}`;
+    const screenshots = process.argv.includes('--screenshots');
+    const results = {};
+    async function expect(tab, key, phrase) {
+        const message = await waitFor(tab, `(() => {
+            const node = document.querySelector('#typewriter-text');
+            if (!node || TypeWriter.frame || !node.textContent.includes(${JSON.stringify(phrase)})) return '';
+            return node.textContent;
+        })()`, 240).catch(async error => {
+            throw new Error(`${key}: ${JSON.stringify(await tab.js(dialogueState))}`, { cause: error });
+        });
+        assert.equal(message.endsWith('…'), false, 'The theme truncated the prompt');
+        assert.equal(await tab.js("document.querySelector('[data-neko-comment-submit]').disabled"), false);
+        results[key] = message;
+        if (screenshots) await snap(tab, `message-${key}.png`);
+        return message;
+    }
+    const clear = () => sql('DELETE FROM typecho_nmv_send_events; UPDATE typecho_nmv_challenges SET smtp_until=0');
+    try {
+        clear();
+        setting(base);
+        await submit(desktop, mailbox('sent'));
+        assert.match(await expect(desktop, 'first', '验证邮件已发送'), /这个浏览器可长期/);
+        await submit(desktop, mailbox('sent'));
+        await expect(desktop, 'pending', '验证邮件已发送过');
+
+        for (const [key, patch, bookedEmail, network, phrase] of [
+            ['email', {emailCount: 1}, mailbox('email'), 'c0000201', '此邮箱'],
+            ['ip', {ipCount: 1}, mailbox('other'), '7f000001', '当前网络'],
+            ['site', {siteCount: 1}, mailbox('other'), 'c0000201', '全站'],
+            ['combined', {emailCount: 1, ipCount: 1, siteCount: 1, ipHours: 25}, mailbox('combined'), '7f000001', '此邮箱、当前网络、全站'],
+        ]) {
+            clear();
+            setting({ ...base, ...patch });
+            sql(`INSERT INTO typecho_nmv_send_events(email, network, created_at)
+                VALUES ('${bookedEmail}', '${network}', unixepoch()-23*3600-30*60)`);
+            await submit(desktop, mailbox(key));
+            assert.match(await expect(desktop, key, phrase),
+                key === 'combined' ? /约 1 小时 30 分钟后/ : /约 30 分钟后/);
+            assert.equal(sql('SELECT count(*) FROM typecho_nmv_send_events'), '1');
+        }
+
+        clear();
+        setting({ ...base, smtpPort: 18664, emailCount: 1 });
+        await submit(desktop, mailbox('failed'));
+        assert.match(await expect(desktop, 'failed', '已计入发送额度'), /此邮箱.*后可/);
+        setting({ ...base, smtpPort: 18664 });
+        await submit(desktop, mailbox('failed-available'));
+        await expect(desktop, 'failed-available', '目前还有额度');
+        await submit(desktop, 'fixture@mailinator.com');
+        await expect(desktop, 'domain', '不支持当前邮箱域名');
+        sql(`INSERT INTO typecho_nmv_emails(email,banned) VALUES ('${mailbox('banned')}', 1)`);
+        await submit(desktop, mailbox('banned'));
+        await expect(desktop, 'banned', '当前邮箱没有评论权限');
+        setting({ ...base, smtpParallel: 0 });
+        await submit(desktop, mailbox('error'));
+        await expect(desktop, 'unavailable', '暂时无法确认评论权限');
+        setting(base);
+        sql("UPDATE typecho_options SET value='0' WHERE name='commentsRequireMail'");
+        await submit(desktop, '');
+        await expect(desktop, 'missing-mail', '填好有效的邮箱地址');
+        sql(`UPDATE typecho_options SET value='${requireMail}' WHERE name='commentsRequireMail'`);
+
+        clear();
+        setting({ ...base, smtpParallel: 1 });
+        const slow = mailbox('slow');
+        const cookie = (await desktop.send('Network.getCookies', { urls: [origin] })).cookies
+            .find(value => value.name.endsWith('nmv_browser'));
+        const hash = createHash('sha256').update(cookie.value).digest('hex');
+        const companion = await tab(1280, 900);
+        try {
+            await companion.send('Network.setCookie', { name: cookie.name, value: cookie.value, url: origin,
+                httpOnly: true, sameSite: 'Lax', expires: cookie.expires });
+            await submit(desktop, slow);
+            for (let i = 0; !Number(sql("SELECT count(*) FROM typecho_nmv_challenges WHERE smtp_until > unixepoch()")); i++) {
+                assert.ok(i < 50, 'SMTP never reserved a slot');
+                await sleep(60);
+            }
+            assert.equal(sql(`SELECT browser_hash FROM typecho_nmv_challenges WHERE smtp_until > unixepoch()`), hash);
+            await submit(mobile, mailbox('busy'));
+            await expect(mobile, 'busy', '没有占用发送额度');
+            await submit(companion, slow);
+            await expect(companion, 'sending', '验证邮件正在发送');
+            await expect(desktop, 'unknown', '发送结果暂未确认');
+            assert.equal(sql('SELECT count(*) FROM typecho_nmv_send_events'), '1');
+            assert.equal(sql('SELECT count(*) FROM typecho_nmv_challenges WHERE smtp_until > unixepoch()'), '0');
+            await submit(desktop, slow);
+            await expect(desktop, 'unknown-repeat', '链接有效期间不会重发');
+            assert.equal(sql('SELECT count(*) FROM typecho_nmv_send_events'), '1');
+        } finally {
+            await companion.cleanup();
+        }
+        console.log(JSON.stringify(results, null, 2));
+    } finally {
+        setting(JSON.parse(old));
+        sql(`UPDATE typecho_options SET value='${requireMail}' WHERE name='commentsRequireMail'`);
+    }
+}
 const desktop = await tab(1280, 900);
 const mobile = await tab(390, 850);
 const dialogueState = `({
@@ -86,7 +205,10 @@ const dialogueState = `({
     rendered: document.getElementById('typewriter-text')?.textContent, current: TypeWriter.currentText,
     pending: document.getElementById('comment-form')?.dataset.nekoSubmitting === 'true'
 })`;
-try {
+async function browserCredential(tab) {
+    return (await tab.send('Network.getCookies', { urls: [origin] })).cookies.find(cookie => cookie.name.endsWith('nmv_browser'));
+}
+async function reviewConfirmation() {
     await desktop.send('Page.navigate', { url: origin + '/archives/1/' });
     await waitFor(desktop, "document.querySelector('#comment-form')?.dataset.nekoSubmitBound === 'true'");
     await desktop.js(`(() => {
@@ -104,8 +226,11 @@ try {
     if (dialogueGate) {
         firstDialogue = await waitFor(desktop, `(() => {
             const state = ${dialogueState};
-            return !state.pending && state.rendered === state.current && state.current.includes('验证邮件已发送') ? state : null;
+            return !state.pending && state.current.includes('验证邮件已发送') ? state : null;
         })()`);
+        assert.equal(await desktop.js('TypeWriter.resultHoldMs'), 5000);
+        await desktop.js("TypeWriter.type('Fixture ordinary dialogue')");
+        assert.equal((await desktop.js(dialogueState)).current, firstDialogue.current);
         await desktop.js(`(() => {
             window.fixtureCompleteDialogues = [];
             const node = document.getElementById('typewriter-text');
@@ -118,8 +243,11 @@ try {
         await desktop.js(`(() => {
             const form = document.querySelector('#comment-form');
             form.elements.mail.value = 'dialogue-gate@mailinator.com';
-            form.querySelector('[data-neko-comment-submit]').click();
+            form.elements.text.focus();
         })()`);
+        for (const type of ['keyDown', 'keyUp']) {
+            await desktop.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers: 2 });
+        }
         await waitFor(desktop, "document.querySelector('#comment-form')?.dataset.nekoSubmitting === 'false'");
         const response = replies.filter(row => row.session === desktop.sessionId && row.status === 403).at(-1);
         const { body } = await desktop.send('Network.getResponseBody', { requestId: response.requestId });
@@ -164,6 +292,17 @@ for path in Path(sys.argv[1]).glob('fixture-mail-*.eml'):
         assert.ok(await mobile.js('document.documentElement.scrollWidth <= innerWidth'));
     }
     await snap(mobile, 'm4-confirm.png');
+    let pendingGrace;
+    if (dialogueGate) {
+        const db = new URL('site/usr/fixture.db', runtime).pathname;
+        const tokenHash = createHash('sha256').update(new URL(link).hash.slice(1)).digest('hex');
+        const deadline = Number(execFileSync('sqlite3', ['-cmd', '.timeout 3000', db, `SELECT expires_at FROM typecho_nmv_challenges
+            WHERE token_hash='${tokenHash}'`], { encoding: 'utf8' }));
+        pendingGrace = (await browserCredential(desktop)).expires - deadline;
+        assert.ok(Math.abs(pendingGrace - 7 * 86400) <= 2);
+        execFileSync('sqlite3', ['-cmd', '.timeout 3000', db, `UPDATE typecho_nmv_challenges SET expires_at=unixepoch()+3
+            WHERE token_hash='${tokenHash}'`]);
+    }
     await mobile.js("document.querySelector('button').click()");
     await waitFor(mobile, "document.body.textContent.includes('邮箱已验证')");
     if (styleReview) await snap(mobile, 'confirm-success.png');
@@ -175,22 +314,40 @@ for path in Path(sys.argv[1]).glob('fixture-mail-*.eml'):
     assert.equal(traffic.filter(row => row.session === desktop.sessionId && row.method === 'POST').length, dialogueGate ? 3 : 2);
     if (dialogueGate) {
         await waitFor(desktop, "document.querySelector('.comment-waiting-thread, .comment-waiting-badge')");
+        assert.ok((await browserCredential(desktop)).expires > Date.now() / 1000 + 10 * 86400);
         const successDialogue = await desktop.js(dialogueState);
         assert.ok(successDialogue.now < firstDialogue.until, 'Successful retry must complete before the first hold expires');
         await snap(desktop, 'dialogue-gate-after-success.png');
         await sleep(firstDialogue.until - successDialogue.now + 1800);
         const afterHold = await desktop.js(dialogueState);
         const completeDialogues = await desktop.js('window.fixtureCompleteDialogues');
-        console.log(JSON.stringify({
+        const initialTrace = {
             httpStatuses: replies.filter(row => row.session === desktop.sessionId).map(row => row.status),
-            secondFailureReachedBrowser: true, commentAcceptedIntoModeration: true,
+            secondFailureReachedBrowser: true, commentAcceptedIntoModeration: true, pendingGrace,
+            confirmedJustBeforeExpiry: true, originalBrowserUpgraded: true,
             firstDialogue, failureDialogue, successDialogue, afterHold, completeDialogues,
-        }, null, 2));
+        };
         assert.equal(failureDialogue.current, firstDialogue.current);
         assert.equal(successDialogue.current, firstDialogue.current);
+        assert.ok(completeDialogues.includes(firstDialogue.current));
         assert.ok(completeDialogues.some(message => message.includes('不支持当前邮箱域名')),
             'Follow-up domain rejection was dropped by the first 10-second hold');
         await waitFor(desktop, "window.fixtureCompleteDialogues.some(message => message.includes('评论提交成功'))");
+        const played = await desktop.js('window.fixtureCompleteDialogues');
+        assert.ok(played.findIndex(message => message.includes('评论提交成功')) >
+            played.findIndex(message => message.includes('不支持当前邮箱域名')));
+        await waitFor(desktop, 'TypeWriter.exclusiveUntil === 0');
+        await desktop.js("TypeWriter.type('Fixture ordinary dialogue restored')");
+        await waitFor(desktop, "document.getElementById('typewriter-text').textContent === 'Fixture ordinary dialogue restored'");
+        await desktop.js(`(() => {
+            TypeWriter.type('Fixture original article result', 'Chocola', TypeWriter.resultHoldMs, true);
+            TypeWriter.type('Fixture queued result', 'Chocola', TypeWriter.resultHoldMs, true);
+            window.pjax.loadUrl(${JSON.stringify(origin + '/archives/3/')});
+        })()`);
+        await waitFor(desktop, "location.pathname === '/archives/3/' && !window.NEKO_IS_PJAX_NAVIGATING && TypeWriter.pendingResults.length === 0");
+        assert.notEqual(await desktop.js('TypeWriter.currentText'), 'Fixture queued result');
+        console.log(JSON.stringify({ ...initialTrace, completeDialogues: played, ordinaryDialogueRestored: true,
+            oldArticleQueueClearedOnPjax: true }, null, 2));
     }
     if (styleReview) {
         await mobile.send('Page.navigate', { url: 'about:blank' });
@@ -217,6 +374,9 @@ for path in Path(sys.argv[1]).glob('fixture-mail-*.eml'):
             confirmationExtraRequests: traffic.filter(row => row.session === mobile.sessionId && row.type !== 'Document').length,
             reusedLinkRejected: true } : {}),
     }, null, 2));
+}
+try {
+    await (messageReview ? reviewMessages() : reviewConfirmation());
 } catch (error) {
     console.error(traffic.filter(row => row.session === mobile.sessionId).map(({method,path,origin}) => ({method,path,origin})));
     console.error(await mobile.js('document.body.textContent.trim().slice(0,120)'));

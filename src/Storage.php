@@ -12,6 +12,9 @@ use Typecho\Db\Adapter\Pdo\Mysql;
 
 final class Storage
 {
+    public const PENDING_GRACE = 7 * 86400;
+    private const SMTP_LEASE = 30;
+
     private string $prefix;
     private bool $mysql;
 
@@ -71,10 +74,10 @@ final class Storage
         $this->write(function (): void {
             $this->sql('CREATE TABLE IF NOT EXISTS {meta} (name TEXT PRIMARY KEY, value INTEGER NOT NULL)');
             $version = (int) $this->sql("SELECT value FROM {meta} WHERE name = 'schema'")->fetchColumn();
-            if ($version === 4) {
+            if ($version === 5) {
                 return;
             }
-            if (!in_array($version, [0, 1, 2, 3], true)) {
+            if (!in_array($version, [0, 1, 2, 3, 4], true)) {
                 throw new RuntimeException('Unsupported schema version');
             }
 
@@ -138,8 +141,12 @@ final class Storage
                 $this->sql('CREATE INDEX {browsers_expiry} ON {browsers} (expires_at)');
                 $this->sql('CREATE INDEX {challenges_browser} ON {challenges} (browser_hash, expires_at)');
             }
-            $this->sql('ALTER TABLE {emails} ADD COLUMN registered INTEGER NOT NULL DEFAULT 0');
-            $this->sql("REPLACE INTO {meta} (name, value) VALUES ('schema', 4)");
+            if ($version < 4) {
+                $this->sql('ALTER TABLE {emails} ADD COLUMN registered INTEGER NOT NULL DEFAULT 0');
+            }
+            $this->sql('ALTER TABLE {challenges} ADD COLUMN smtp_until INTEGER NOT NULL DEFAULT 0');
+            $this->sql('CREATE INDEX {challenges_smtp} ON {challenges} (smtp_until)');
+            $this->sql("REPLACE INTO {meta} (name, value) VALUES ('schema', 5)");
         });
     }
 
@@ -161,7 +168,11 @@ final class Storage
     {
         $this->createMariaDbTable('meta', 'name VARCHAR(32) PRIMARY KEY, value BIGINT NOT NULL');
         $version = $this->sql("SELECT value FROM {meta} WHERE name='schema'")->fetchColumn();
+        if ((int) $version === 5) {
+            return;
+        }
         if ((int) $version === 4) {
+            $this->addMariaSmtpLease();
             return;
         }
         if ($version !== false) {
@@ -199,6 +210,14 @@ final class Storage
             INDEX (category,created_at,id)');
 
         $this->sql("REPLACE INTO {meta} (name,value) VALUES ('writer',0), ('schema',4)");
+        $this->addMariaSmtpLease();
+    }
+
+    private function addMariaSmtpLease(): void
+    {
+        $this->sql('ALTER TABLE {challenges} ADD COLUMN IF NOT EXISTS smtp_until BIGINT NOT NULL DEFAULT 0');
+        $this->sql('CREATE INDEX IF NOT EXISTS smtp_until ON {challenges} (smtp_until)');
+        $this->sql("UPDATE {meta} SET value=5 WHERE name='schema'");
     }
 
     private function createMariaDbTable(string $table, string $columns): void
@@ -289,46 +308,53 @@ final class Storage
                 if (!empty($this->lookup($email, $hash, $now)['grant_id'])) {
                     return ['state' => 'authorized'];
                 }
-                $existing = $this->sql("SELECT state, created_at FROM {challenges}
+                $existing = $this->sql("SELECT state, created_at, expires_at FROM {challenges}
                     WHERE email_id = ? AND browser_hash = ? AND expires_at > ?
                     AND state IN ('reserved','sending','sent','unknown') ORDER BY id DESC LIMIT 1",
                     [$row['id'], $hash, $now])->fetch();
                 if ($existing) {
                     $state = $existing['state'];
-                    if ($state === 'sending' && $existing['created_at'] < $now - 30) {
+                    if ($state === 'sending' && $existing['created_at'] <= $now - self::SMTP_LEASE) {
                         $state = 'unknown';
                     }
-                    return ['state' => $state];
+                    $pending = ['state' => $state, 'deadline' => (int) $existing['expires_at']];
+                    $grace = $pending['deadline'] + self::PENDING_GRACE;
+                    if ($expiry < $grace) {
+                        $this->extendBrowser($hash, $grace);
+                        $pending += ['cookie' => $browser, 'expiry' => $grace];
+                    }
+                    return $pending;
                 }
             }
 
-            $siteCutoff = $now - $options['siteHours'] * 3600;
-            $emailCutoff = $now - $options['emailHours'] * 3600;
-            $ipCutoff = $now - $options['ipHours'] * 3600;
-            if ($this->sql('SELECT count(*) FROM {send_events} WHERE created_at > ?', [$siteCutoff])->fetchColumn() >= $options['siteCount']
-                || $this->sql('SELECT count(*) FROM {send_events} WHERE email = ? AND created_at > ? AND email_reset = 0',
-                    [$email, $emailCutoff])->fetchColumn() >= $options['emailCount']
-                || $this->sql('SELECT count(*) FROM {send_events} WHERE network = ? AND created_at > ? AND network_reset = 0',
-                    [$network, $ipCutoff])->fetchColumn() >= $options['ipCount']) {
-                return ['state' => 'limited'];
+            $limits = $this->rateLimits($email, $network, $settings, $now);
+            if ($limits) {
+                return ['state' => 'limited', 'limits' => $limits];
             }
+            $slot = $this->sql('SELECT smtp_until FROM {challenges} WHERE smtp_until > ?
+                ORDER BY smtp_until DESC LIMIT 1 OFFSET ' . ($options['smtpParallel'] - 1), [$now])->fetchColumn();
+            if ($slot !== false) {
+                return ['state' => 'busy'];
+            }
+
             $deadline = $now + $options['tokenHours'] * 3600;
+            $grace = $deadline + self::PENDING_GRACE;
             if ($expiry === false) {
                 $browser = bin2hex(random_bytes(32));
                 $hash = Browser::hashCookie($browser);
-                $expiry = $deadline + 60;
+                $expiry = $grace;
                 $this->sql('INSERT INTO {browsers} VALUES (?, ?, ?)', [$hash, $now, $expiry]);
-            } elseif ($expiry < $deadline + 60) {
-                $expiry = $deadline + 60;
-                $this->sql('UPDATE {browsers} SET expires_at = ? WHERE hash = ?', [$expiry, $hash]);
+            } elseif ($expiry < $grace) {
+                $expiry = $grace;
+                $this->extendBrowser($hash, $expiry);
             }
             if (!$row) {
                 $this->sql('INSERT INTO {emails} (email) VALUES (?)', [$email]);
                 $row = ['id' => (int) $this->pdo->lastInsertId()];
             }
             $token = bin2hex(random_bytes(32));
-            $this->sql("INSERT INTO {challenges} (token_hash,email_id,browser_hash,state,created_at,expires_at)
-                VALUES (?,?,?,'sending',?,?)", [hash('sha256', $token), $row['id'], $hash, $now, $deadline]);
+            $this->sql("INSERT INTO {challenges} (token_hash,email_id,browser_hash,state,created_at,expires_at,smtp_until)
+                VALUES (?,?,?,'sending',?,?,?)", [hash('sha256', $token), $row['id'], $hash, $now, $deadline, $now + self::SMTP_LEASE]);
             $id = (int) $this->pdo->lastInsertId();
             $this->sql('INSERT INTO {send_events} (email,network,created_at) VALUES (?,?,?)', [$email, $network, $now]);
             return ['state' => 'new', 'token' => $token, 'id' => $id, 'cookie' => $browser, 'expiry' => (int) $expiry];
@@ -337,7 +363,27 @@ final class Storage
 
     public function delivery(int $id, string $state): void
     {
-        $this->sql("UPDATE {challenges} SET state = ? WHERE id = ? AND state = 'sending'", [$state, $id]);
+        $this->sql("UPDATE {challenges} SET state = CASE WHEN state='sending' THEN ? ELSE state END,
+            smtp_until=0 WHERE id=?", [$state, $id]);
+    }
+
+    public function rateLimits(string $email, string $network, Settings $settings, int $now): array
+    {
+        $limits = [];
+        foreach ([
+            'email' => ['email = ? AND email_reset=0', [$email]],
+            'ip' => ['network = ? AND network_reset=0', [$network]],
+            'site' => ['1=1', []],
+        ] as $key => [$filter, $params]) {
+            $window = $settings->values[$key . 'Hours'] * 3600;
+            $offset = $settings->values[$key . 'Count'] - 1;
+            $edge = $this->sql("SELECT created_at FROM {send_events} WHERE $filter AND created_at > ?
+                ORDER BY created_at DESC LIMIT 1 OFFSET $offset", [...$params, $now - $window])->fetchColumn();
+            if ($edge !== false) {
+                $limits[$key] = (int) $edge + $window;
+            }
+        }
+        return $limits;
     }
 
     public function confirm(string $tokenHash, Settings $settings): ?string

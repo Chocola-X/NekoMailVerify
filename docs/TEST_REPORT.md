@@ -1,5 +1,7 @@
 # v2.0 验收证据
 
+0.9.7-preview 的评论提示、五秒结果独占与 SMTP 并发保护见 [专项浏览器和负载复测](COMMENT_FEEDBACK.md)。
+
 0.9.6-preview 的 MariaDB 扩展在两种 Typecho 适配器上单独复测。范围与结果见 [MariaDB 兼容实测](MARIADB_COMPATIBILITY.md)。
 
 目标功能在 Typecho 1.3.0、NekoEcho、PHP 8.5.2、PDO SQLite 上隔离测量。已有主题批准修复。每个编号对应可复核的隔离实测。正式站的 SMTP、反代及既有配置仍由负责人验证和决定。

@@ -10,7 +10,7 @@ site="$work/site"
 mkdir -p "$site/usr/plugins" "$site/usr/themes"
 cp -a "$root"/{var,install,index.php,install.php,admin} "$site/"
 cp -a "$root/usr/themes/default" "$site/usr/themes/"
-unzip -q dist/NekoMailVerify-0.9.6-preview.zip -d "$site/usr/plugins"
+unzip -q dist/NekoMailVerify-0.9.7-preview.zip -d "$site/usr/plugins"
 verify="$site/usr/plugins/NekoMailVerify/bin/uninstall.php"
 (
     cd "$site"
@@ -56,13 +56,13 @@ action() {
 }
 
 action activate
-[[ $(sqlite3 "$db" "SELECT value FROM ${prefix}nmv_meta WHERE name='schema';") == 4 ]]
+[[ $(sqlite3 "$db" "SELECT value FROM ${prefix}nmv_meta WHERE name='schema';") == 5 ]]
 [[ $(sqlite3 "$db" "SELECT count(*) FROM ${prefix}comments;") == 1 ]]
 code=0
 php "$verify" --confirm=DROP-NEKOMAILVERIFY-DATA 2>/dev/null || code=$?
 [[ "$code" == 2 ]]
 printf 'Prefix: %s\n' "$prefix"
-printf '%s\n' 'Clean Typecho installed offline ZIP and activated schema v4; active uninstall refused.'
+printf '%s\n' 'Clean Typecho installed offline ZIP and activated schema v5; active uninstall refused.'
 sqlite3 "$db" "UPDATE ${prefix}options SET value=json_set(value,'$.siteCount',41) WHERE name='plugin:NekoMailVerify';"
 action deactivate
 [[ $(sqlite3 "$db" "SELECT json_extract(value,'$.siteCount') FROM ${prefix}nmv_secrets WHERE name='settings';") == 41 ]]
@@ -75,5 +75,5 @@ php "$verify" --confirm=DROP-NEKOMAILVERIFY-DATA
 [[ $(sqlite3 "$db" "SELECT count(*) FROM ${prefix}comments;") == 1 ]]
 sqlite3 "$db" ".restore '$work/backup.db'"
 action activate
-[[ $(sqlite3 "$db" "SELECT value FROM ${prefix}nmv_meta WHERE name='schema';") == 4 ]]
+[[ $(sqlite3 "$db" "SELECT value FROM ${prefix}nmv_meta WHERE name='schema';") == 5 ]]
 printf '%s\n' 'Deactivate/reactivate preserved settings, explicit uninstall preserved comments, and backup restore reactivated.'

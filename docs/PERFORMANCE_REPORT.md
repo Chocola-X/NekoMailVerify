@@ -1,5 +1,7 @@
 # M6 性能记录
 
+0.9.7-preview 在同一隔离 FPM 池实测了两槽并发保护，四个慢申请中两次发信、两次返回繁忙，普通访客在 SMTP 完成前获得响应。[本轮实测](COMMENT_FEEDBACK.md)
+
 0.9.6-preview 增补了 MariaDB 的热路径 A/B 访问与业务 SQL 计数。环境、样本和测量边界见 [MariaDB 兼容实测](MARIADB_COMPATIBILITY.md)。
 
 环境为 Typecho 1.3.0、PDO SQLite 3.50.4、PHP 8.5.2，隔离回环。A/B 使用同一数据库和主题，真实后台停用及重新启用插件，保留原 CommentNotifier。PHP 多 worker 开发服务器实测，OPcache CLI 默认关闭。样本见 [原始测量](evidence/m6/performance.jsonl)。

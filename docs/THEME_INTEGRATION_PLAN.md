@@ -1,6 +1,8 @@
 # NekoEcho 评论交互修改审核
 
-**当前门禁：BLOCKED — OWNER APPROVAL REQUIRED**
+**当前门禁：已批准并通过复测**
+
+负责人批准五秒独占及期间屏蔽普通提示。实施范围为 NekoEcho 的 `assets/js/common.js`，后续评论结果仍按顺序呈现。下文保留十秒版的阻塞证据。变更、配套补丁和复测结果见 [提示与 SMTP 实测](COMMENT_FEEDBACK.md)。
 
 ## 复测发现十秒独占吞掉后续评论结果
 

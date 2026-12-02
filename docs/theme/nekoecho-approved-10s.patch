@@ -1,0 +1,115 @@
+--- a/assets/js/common.js
++++ b/assets/js/common.js
+@@ -7,18 +7,52 @@
+ const TypeWriter = {
+     interval: null, frame: null, textElement: null, dialogueName: null, updateTimeout: null, pawIndicator: null,
+     currentText: '', currentName: '', charDelay: 26,
+-    exclusiveUntil: 0,
++    resultHoldMs: 5000, exclusiveUntil: 0, resultTimer: null, pendingResults: [], page: null,
++    pageKey() {
++        return location.pathname + location.search;
++    },
+     init() {
++        const page = this.pageKey();
++        if (this.page !== page) {
++            this.page = page;
++            clearTimeout(this.resultTimer);
++            this.resultTimer = null;
++            this.exclusiveUntil = 0;
++            this.pendingResults = [];
++            this.stop();
++        }
+         this.textElement = document.getElementById('typewriter-text');
+         this.dialogueName = document.querySelector('.dialogue-name');
+         this.pawIndicator = document.querySelector('.paw-indicator');
+     },
+-    type(text, name = "Chocola", exclusiveMs = 0) {
++    type(text, name = "Chocola", exclusiveMs = 0, commentResult = false) {
+         text = String(text || '');
+         if (!this.textElement) return;
+         const now = performance.now();
+-        if (now < this.exclusiveUntil) return;
+-        if (exclusiveMs > 0) this.exclusiveUntil = now + exclusiveMs;
++        if (now < this.exclusiveUntil || this.pendingResults.length) {
++            if (commentResult && this.pendingResults.at(-1)?.text !== text) {
++                this.pendingResults.push({ text, name, exclusiveMs });
++            }
++            return;
++        }
++        this.show(text, name, exclusiveMs);
++    },
++    show(text, name, exclusiveMs) {
++        if (exclusiveMs > 0) {
++            clearTimeout(this.resultTimer);
++            this.exclusiveUntil = performance.now() + exclusiveMs;
++            const page = this.pageKey();
++            this.resultTimer = setTimeout(() => {
++                this.resultTimer = null;
++                this.exclusiveUntil = 0;
++                if (this.pageKey() !== page) {
++                    this.pendingResults = [];
++                    return;
++                }
++                const next = this.pendingResults.shift();
++                if (next) this.show(next.text, next.name, next.exclusiveMs || this.resultHoldMs);
++            }, exclusiveMs);
++        }
+         if (this.currentText === text && this.currentName === name && (this.frame || this.textElement.textContent === text)) {
+             return;
+         }
+@@ -2459,9 +2493,9 @@
+         });
+     },
+ 
+-    say(message, speaker = 'Chocola', exclusiveMs = 0) {
++    say(message, speaker = 'Chocola', exclusiveMs = 0, commentResult = false) {
+         if (typeof TypeWriter !== 'undefined') {
+-            TypeWriter.type(message, speaker, exclusiveMs);
++            TypeWriter.type(message, speaker, exclusiveMs, commentResult);
+         }
+     },
+ 
+@@ -2794,6 +2828,7 @@
+         if (!this.validate(form)) return;
+         form.dataset.nekoSubmitting = 'true';
+         this.setFormState(form, true);
++        const page = TypeWriter.pageKey();
+ 
+         try {
+             if (!await this.ensureCommentGuard(form) || !form.isConnected) return;
+@@ -2824,12 +2859,12 @@
+ 
+             const errorMessage = this.extractErrorMessage(text, !response.ok);
+             if (errorMessage) {
+-                const exclusiveMs = errorMessage.startsWith(this.dialoguePrefix) ? 10000 : 0;
+-                this.say(this.formatServerErrorMessage(errorMessage), 'Chocola', exclusiveMs);
++                const exclusiveMs = errorMessage.startsWith(this.dialoguePrefix) ? TypeWriter.resultHoldMs : 0;
++                this.say(this.formatServerErrorMessage(errorMessage), 'Chocola', exclusiveMs, true);
+                 return;
+             }
+             if (!response.ok) {
+-                this.say(this.getSubmitErrorMessage(response), 'Chocola');
++                this.say(this.getSubmitErrorMessage(response), 'Chocola', 0, true);
+                 return;
+             }
+ 
+@@ -2839,15 +2874,16 @@
+             }
+ 
+             const refreshed = await this.refreshCommentsFromPage() || this.refreshComments(text);
++            if (TypeWriter.pageKey() !== page) return;
+             if (!refreshed) {
+-                this.say('评论可能已经提交成功了喵，但评论区刷新失败了。请刷新页面确认一下～', 'Chocola');
++                this.say('评论可能已经提交成功了喵，但评论区刷新失败了。请刷新页面确认一下～', 'Chocola', 0, true);
+                 return;
+             }
+ 
+             const hasWaitingComment = this.hasWaitingComment(this.currentCommentsHtml() || text);
+-            this.say(hasWaitingComment ? '评论提交成功啦！这条评论正在等待审核喵～' : '评论提交成功啦！', 'Vanilla');
++            this.say(hasWaitingComment ? '评论提交成功啦！这条评论正在等待审核喵～' : '评论提交成功啦！', 'Vanilla', 0, true);
+         } catch (error) {
+-            this.say('评论提交失败了喵！网络连接好像不太稳定喵～', 'Chocola');
++            if (TypeWriter.pageKey() === page) this.say('评论提交失败了喵！网络连接好像不太稳定喵～', 'Chocola', 0, true);
+         } finally {
+             form.dataset.nekoSubmitting = 'false';
+             this.setFormState(form, false);

@@ -1,4 +1,4 @@
-"""Measure isolated FPM OPcache and actual worker exhaustion with TLS SMTP."""
+"""Measure isolated FPM OPcache and SMTP concurrency protection with TLS."""
 from concurrent.futures import ThreadPoolExecutor
 import http.cookiejar
 import json
@@ -26,7 +26,8 @@ def timing(path):
 with db:
     db.execute("UPDATE typecho_options SET value=? WHERE name='siteUrl'", (origin,))
     db.execute("UPDATE typecho_options SET value=? WHERE name='plugin:NekoMailVerify'",
-               (json.dumps({**json.loads(old_settings), "smtpPort": 18666, "smtpSecurity": "ssl", "siteCount": 100, "ipCount": 100}),))
+               (json.dumps({**json.loads(old_settings), "smtpPort": 18666, "smtpSecurity": "ssl",
+                            "siteCount": 100, "ipCount": 100, "smtpParallel": 2}),))
 try:
     admin = http.cookiejar.CookieJar()
     _, page, _ = call("/admin/login.php", admin)
@@ -63,22 +64,24 @@ try:
                      "text": "fixture", "neko_comment_guard": json.loads(payload)["token"]}))
     with ThreadPoolExecutor(max_workers=5) as executor:
         futures = [executor.submit(call, path, jar, body, headers) for jar, body in jobs]
-        for _ in range(20):
-            code, state, _ = call("/fixture-fpm-status")
-            assert code == 200
-            if re.search(r"active processes:\s+4", state):
+        for _ in range(30):
+            held_slots = db.execute("SELECT COUNT(*) FROM typecho_nmv_challenges WHERE smtp_until > unixepoch()").fetchone()[0]
+            if held_slots == 2:
                 break
-            time.sleep(.2)
+            time.sleep(.1)
         else:
-            raise AssertionError("FPM never reported four busy workers")
+            raise AssertionError("Two SMTP slots were never in use")
         started = time.monotonic()
-        guest = executor.submit(timing, "/")
+        page_ttfb = timing("/")
+        assert any(not future.done() for future in futures), "Guest waited for SMTP to finish"
         results = [future.result() for future in futures]
-        page_ttfb = guest.result()
-        assert all(code == 403 and "结果暂未确认" in html for code, html, header in results)
-        assert page_ttfb > 10000
-        print(json.dumps({"slowRequests": len(results), "busyWorkersObserved": 4,
-                          "guestTtfbMsWhileSaturated": round(page_ttfb, 3),
+        assert all(code == 403 for code, _, _ in results)
+        unknown = sum("结果暂未确认" in html for _, html, _ in results)
+        busy = sum("没有占用发送额度" in html for _, html, _ in results)
+        assert (unknown, busy) == (2, 2)
+        print(json.dumps({"concurrentRequests": len(results), "smtpSlotsObserved": held_slots,
+                          "smtpOutcomesUnknown": unknown, "busyWithoutQuota": busy,
+                          "guestTtfbMsWhileSmtpInFlight": round(page_ttfb, 3),
                           "sampleDurationMs": round((time.monotonic() - started) * 1000, 3)}))
 finally:
     with db:

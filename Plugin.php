@@ -34,7 +34,7 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
  * @package NekoMailVerify
  * @author GTX690战术核显卡导弹
  * @link https://www.nekopara.uk
- * @version 0.9.6-preview
+ * @version 0.9.7-preview
  * @dependence 1.3.0
  */
 final class Plugin implements PluginInterface
@@ -102,7 +102,7 @@ final class Plugin implements PluginInterface
         }
         $form->addInput(new Select('smtpSecurity', ['tls' => 'STARTTLS', 'ssl' => '隐式 TLS'], 'tls', 'SMTP 加密'));
         $numbers = Settings::numbers();
-        foreach (['smtpPort', 'smtpTimeout'] as $key) {
+        foreach (['smtpPort', 'smtpTimeout', 'smtpParallel'] as $key) {
             [$default, $min, $max, $label] = $numbers[$key];
             $form->addInput(new Text($key, null, (string) $default, $label, "{$min}–{$max}"));
             unset($numbers[$key]);
@@ -173,9 +173,9 @@ final class Plugin implements PluginInterface
             self::checkFlow($comment, $nekoEcho, $accountId);
             $email = EmailPolicy::normalize($comment['mail'] ?? null);
         } catch (InvalidArgumentException) {
-            self::deny($nekoEcho, '请通过原评论表单提交，并填写有效的邮箱地址。');
+            self::deny($nekoEcho, '请回到原评论表单，填好有效的邮箱地址再发送喵。');
         } catch (Throwable) {
-            self::deny($nekoEcho, '暂时无法核查评论权限，请稍后重试。');
+            self::deny($nekoEcho, '暂时无法确认评论权限，请稍后再试喵。');
         }
 
         try {
@@ -185,11 +185,11 @@ final class Plugin implements PluginInterface
             $store = Storage::open();
             $state = $store->lookup($email, $browserHash, time());
             if ((int) ($state['banned'] ?? 0) === 1) {
-                self::deny($nekoEcho, '当前邮箱没有评论权限。');
+                self::deny($nekoEcho, '当前邮箱没有评论权限喵。');
             }
             $settings = Settings::current();
             if (!$settings->allows($email)) {
-                self::deny($nekoEcho, '请使用能够长期联系到您的邮箱，不支持当前邮箱域名。');
+                self::deny($nekoEcho, '不支持当前邮箱域名，请换一个能长期收信的邮箱喵。');
             }
             if (!$admin && empty($state['grant_id'])) {
                 self::requestVerification($email, $cookie, $store, $settings, new Browser($options));
@@ -199,7 +199,7 @@ final class Plugin implements PluginInterface
         } catch (Exception $error) {
             throw $error;
         } catch (Throwable) {
-            self::deny($nekoEcho, '暂时无法核查评论权限，请稍后重试。');
+            self::deny($nekoEcho, '暂时无法确认评论权限，请稍后再试喵。');
         }
 
         return $comment;
@@ -264,7 +264,8 @@ final class Plugin implements PluginInterface
     private static function requestVerification(string $email, ?string $cookie, Storage $store, Settings $settings, Browser $browser): void
     {
         $network = Browser::network($_SERVER['REMOTE_ADDR'] ?? '');
-        $attempt = $store->reserve($email, $cookie, bin2hex($network), $settings);
+        $networkKey = bin2hex($network);
+        $attempt = $store->reserve($email, $cookie, $networkKey, $settings);
         $state = $attempt['state'];
         $isNew = $state === 'new';
         if ($state === 'authorized') {
@@ -290,19 +291,52 @@ final class Plugin implements PluginInterface
             } catch (Throwable) {
                 // Retain the actual outcome even when maintenance cannot run.
             }
-        } elseif ($state === 'limited') {
-            self::record($store, $settings, 'blocked', 'limited', '');
+        } elseif (isset($attempt['cookie'])) {
+            $browser->cookie(Cookie::getPrefix() . Browser::KEY, $attempt['cookie'], $attempt['expiry']);
+        }
+        if ($state === 'limited' || $state === 'busy') {
+            self::record($store, $settings, 'blocked', $state, '');
         }
 
+        $limits = $attempt['limits'] ?? [];
+        if ($state === 'failed') {
+            try {
+                $limits = $store->rateLimits($email, $networkKey, $settings, time());
+            } catch (Throwable) {
+                // The mail result still applies if current quota cannot be read.
+                self::deny(true, '验证邮件发送失败。这次已计入发送额度，请稍后回到原评论表单重试喵。');
+            }
+        }
         self::deny(true, match ($state) {
             'sent' => $isNew
-                ? '验证邮件已发送，请在 ' . $settings->values['tokenHours'] . ' 小时内确认，然后回到此页面再次发送评论。'
-                : '验证邮件已发送过啦，请检查收件箱和垃圾邮件，完成验证后再次发送评论喵～',
-            'limited' => '当前验证申请次数已达上限，请稍后再试。',
-            'banned' => '当前邮箱没有评论权限。',
-            'failed' => '验证邮件发送失败，暂时无法完成认证，请稍后再试。',
-            default => '验证邮件正在处理或发送结果暂未确认，请检查邮箱，稍后再试。',
+                ? '为防止邮箱被冒用，需要验证你能收信。验证邮件已发送，请在 ' . $settings->values['tokenHours']
+                    . ' 小时内打开邮件并点确认，再回到这个浏览器重新发送评论。确认后，这个浏览器可长期用此邮箱评论喵。'
+                : '验证邮件已发送过啦。请查看收件箱和垃圾邮件，确认后回到这个浏览器重新发送评论喵。',
+            'limited' => self::limitMessage($limits),
+            'banned' => '当前邮箱没有评论权限喵。',
+            'busy' => '邮件服务正忙，这次没有占用发送额度。请稍等片刻，再从这里发送评论喵。',
+            'failed' => '验证邮件发送失败，这次已计入发送额度。'
+                . ($limits ? self::limitMessage($limits) : '目前还有额度，可回到这里再次发送评论来申请喵。'),
+            'unknown' => '验证邮件的发送结果暂未确认，这次已计入发送额度。请先查收件箱和垃圾邮件，有邮件就用原链接确认。链接有效期间不会重发喵。',
+            'reserved', 'sending' => '验证邮件正在发送，请稍候并留意收件箱。这次申请正在处理，重复提交也不会再发一封喵。',
+            default => '暂时无法确认评论权限，请稍后再试喵。',
         });
+    }
+
+    private static function limitMessage(array $limits): string
+    {
+        $names = ['email' => '此邮箱', 'ip' => '当前网络', 'site' => '全站'];
+        $scopes = implode('、', array_intersect_key($names, $limits));
+        $minutes = max(1, (int) ceil((max($limits) - time()) / 60));
+        $duration = '';
+        foreach ([1440 => '天', 60 => '小时', 1 => '分钟'] as $unit => $label) {
+            $part = intdiv($minutes, $unit);
+            if ($part > 0) {
+                $duration .= $part . ' ' . $label . ' ';
+                $minutes %= $unit;
+            }
+        }
+        return $scopes . '的验证邮件发送次数已达上限。按当前额度，约 ' . rtrim($duration) . '后可回到这里重新发送评论喵。';
     }
 
     public static function record(Storage $store, Settings $settings, string $category, string $state, string $subject): void

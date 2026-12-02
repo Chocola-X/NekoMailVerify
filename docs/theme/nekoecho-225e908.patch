@@ -1,0 +1,187 @@
+diff --git a/assets/js/common.js b/assets/js/common.js
+index 230926b..195e331 100644
+--- a/assets/js/common.js
++++ b/assets/js/common.js
+@@ -7,14 +7,52 @@
+ const TypeWriter = {
+     interval: null, frame: null, textElement: null, dialogueName: null, updateTimeout: null, pawIndicator: null,
+     currentText: '', currentName: '', charDelay: 26,
++    resultHoldMs: 5000, exclusiveUntil: 0, resultTimer: null, pendingResults: [], page: null,
++    pageKey() {
++        return location.pathname + location.search;
++    },
+     init() {
++        const page = this.pageKey();
++        if (this.page !== page) {
++            this.page = page;
++            clearTimeout(this.resultTimer);
++            this.resultTimer = null;
++            this.exclusiveUntil = 0;
++            this.pendingResults = [];
++            this.stop();
++        }
+         this.textElement = document.getElementById('typewriter-text');
+         this.dialogueName = document.querySelector('.dialogue-name');
+         this.pawIndicator = document.querySelector('.paw-indicator');
+     },
+-    type(text, name = "Chocola") {
++    type(text, name = "Chocola", exclusiveMs = 0, commentResult = false) {
+         text = String(text || '');
+         if (!this.textElement) return;
++        const now = performance.now();
++        if (now < this.exclusiveUntil || this.pendingResults.length) {
++            if (commentResult && this.pendingResults.at(-1)?.text !== text) {
++                this.pendingResults.push({ text, name, exclusiveMs });
++            }
++            return;
++        }
++        this.show(text, name, exclusiveMs);
++    },
++    show(text, name, exclusiveMs) {
++        if (exclusiveMs > 0) {
++            clearTimeout(this.resultTimer);
++            this.exclusiveUntil = performance.now() + exclusiveMs;
++            const page = this.pageKey();
++            this.resultTimer = setTimeout(() => {
++                this.resultTimer = null;
++                this.exclusiveUntil = 0;
++                if (this.pageKey() !== page) {
++                    this.pendingResults = [];
++                    return;
++                }
++                const next = this.pendingResults.shift();
++                if (next) this.show(next.text, next.name, next.exclusiveMs || this.resultHoldMs);
++            }, exclusiveMs);
++        }
+         if (this.currentText === text && this.currentName === name && (this.frame || this.textElement.textContent === text)) {
+             return;
+         }
+@@ -2292,7 +2330,13 @@ const ArticlePageManager = {
+         Object.keys(commentInputs).forEach(id => {
+             const el = document.getElementById(id); if (!el) return;
+             el.addEventListener('focus', () => TypeWriter.type(commentInputs[id], "Chocola"));
+-            el.addEventListener('blur', () => { setTimeout(() => { if (document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') { el.value.trim() !== "" ? TypeWriter.type("写好了吗？发送按钮在下面哦～", "Chocola") : TypeWriter.type("还没想好写什么吗？慢慢来喵～", "Chocola"); } }, 100); });
++            el.addEventListener('blur', () => {
++                setTimeout(() => {
++                    if (!el.isConnected || document.activeElement?.matches('input, textarea')) return;
++                    const tip = el.value.trim() ? "写好了吗？发送按钮在下面哦～" : "还没想好写什么吗？慢慢来喵～";
++                    TypeWriter.type(tip, "Chocola");
++                }, 100);
++            });
+         });
+         const sendBtn = document.querySelector('.btn-send');
+         if (sendBtn) sendBtn.addEventListener('mouseenter', () => TypeWriter.type("写好了就点击发送吧，主人会看到的喵～", "Chocola"));
+@@ -2424,6 +2468,7 @@ const NekoOwO = {
+ 
+ // ==================== 评论提交状态反馈 ====================
+ const NekoCommentSubmit = {
++    dialoguePrefix: 'NekoEcho:',
+     init() {
+         document.querySelectorAll('#comment-form:not([data-neko-submit-bound])').forEach(form => {
+             form.dataset.nekoSubmitBound = 'true';
+@@ -2448,9 +2493,9 @@ const NekoCommentSubmit = {
+         });
+     },
+ 
+-    say(message, speaker = 'Chocola') {
++    say(message, speaker = 'Chocola', exclusiveMs = 0, commentResult = false) {
+         if (typeof TypeWriter !== 'undefined') {
+-            TypeWriter.type(message, speaker);
++            TypeWriter.type(message, speaker, exclusiveMs, commentResult);
+         }
+     },
+ 
+@@ -2621,7 +2666,7 @@ const NekoCommentSubmit = {
+         const cleanedMessage = this.cleanErrorMessage(message);
+         if (!cleanedMessage) return '';
+ 
+-        const dialoguePrefix = 'NekoEcho:';
++        const dialoguePrefix = this.dialoguePrefix;
+         if (cleanedMessage.startsWith(dialoguePrefix)) {
+             const dialogue = cleanedMessage.slice(dialoguePrefix.length).trim();
+             if (dialogue) return dialogue.length > 120 ? dialogue.slice(0, 120) + '…' : dialogue;
+@@ -2681,10 +2726,7 @@ const NekoCommentSubmit = {
+         }
+     },
+ 
+-    getSubmitErrorMessage(response, html) {
+-        const extractedMessage = this.extractErrorMessage(html, true);
+-        if (extractedMessage) return this.formatServerErrorMessage(extractedMessage);
+-
++    getSubmitErrorMessage(response) {
+         if (response && response.status === 403) {
+             return '评论没有被服务器接受，可能是发送太频繁或触发了站点规则，请稍等后再试喵～';
+         }
+@@ -2784,19 +2826,20 @@ const NekoCommentSubmit = {
+         }
+ 
+         if (!this.validate(form)) return;
+-        if (!await this.ensureCommentGuard(form)) return;
+-
+-        const action = this.resolveSubmitUrl(form);
+-        if (!action) {
+-            this.say('评论提交入口还没有准备好，请刷新页面后再试喵～', 'Chocola');
+-            return;
+-        }
+-
+         form.dataset.nekoSubmitting = 'true';
+         this.setFormState(form, true);
+-        this.say('评论正在提交喵，请稍等一下～', 'Vanilla');
++        const page = TypeWriter.pageKey();
+ 
+         try {
++            if (!await this.ensureCommentGuard(form) || !form.isConnected) return;
++
++            const action = this.resolveSubmitUrl(form);
++            if (!action) {
++                this.say('评论提交入口还没有准备好，请刷新页面后再试喵～', 'Chocola');
++                return;
++            }
++
++            this.say('评论正在提交喵，请稍等一下～', 'Vanilla');
+             const response = await fetch(action, {
+                 method: 'POST',
+                 body: new FormData(form),
+@@ -2812,15 +2855,16 @@ const NekoCommentSubmit = {
+             });
+ 
+             const text = await response.text();
++            if (!form.isConnected) return;
+ 
+-            if (!response.ok) {
+-                this.say(this.getSubmitErrorMessage(response, text), 'Chocola');
++            const errorMessage = this.extractErrorMessage(text, !response.ok);
++            if (errorMessage) {
++                const exclusiveMs = errorMessage.startsWith(this.dialoguePrefix) ? TypeWriter.resultHoldMs : 0;
++                this.say(this.formatServerErrorMessage(errorMessage), 'Chocola', exclusiveMs, true);
+                 return;
+             }
+-
+-            const errorMessage = this.extractErrorMessage(text);
+-            if (errorMessage) {
+-                this.say(this.formatServerErrorMessage(errorMessage), 'Chocola');
++            if (!response.ok) {
++                this.say(this.getSubmitErrorMessage(response), 'Chocola', 0, true);
+                 return;
+             }
+ 
+@@ -2830,15 +2874,16 @@ const NekoCommentSubmit = {
+             }
+ 
+             const refreshed = await this.refreshCommentsFromPage() || this.refreshComments(text);
++            if (TypeWriter.pageKey() !== page) return;
+             if (!refreshed) {
+-                this.say('评论可能已经提交成功了喵，但评论区刷新失败了。请刷新页面确认一下～', 'Chocola');
++                this.say('评论可能已经提交成功了喵，但评论区刷新失败了。请刷新页面确认一下～', 'Chocola', 0, true);
+                 return;
+             }
+ 
+             const hasWaitingComment = this.hasWaitingComment(this.currentCommentsHtml() || text);
+-            this.say(hasWaitingComment ? '评论提交成功啦！这条评论正在等待审核喵～' : '评论提交成功啦！', 'Vanilla');
++            this.say(hasWaitingComment ? '评论提交成功啦！这条评论正在等待审核喵～' : '评论提交成功啦！', 'Vanilla', 0, true);
+         } catch (error) {
+-            this.say('评论提交失败了喵！网络连接好像不太稳定喵～', 'Chocola');
++            if (TypeWriter.pageKey() === page) this.say('评论提交失败了喵！网络连接好像不太稳定喵～', 'Chocola', 0, true);
+         } finally {
+             form.dataset.nekoSubmitting = 'false';
+             this.setFormState(form, false);

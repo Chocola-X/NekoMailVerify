@@ -21,6 +21,7 @@ final class Settings
         'renewDays' => [7, 1, 365, '最短续期间隔（天）'],
         'smtpPort' => [587, 1, 65535, 'SMTP 端口'],
         'smtpTimeout' => [10, 5, 10, 'SMTP 连接超时（秒）'],
+        'smtpParallel' => [2, 1, 8, '评论验证邮件并发数'],
     ];
 
     public const STRINGS = [
