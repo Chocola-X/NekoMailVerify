@@ -53,6 +53,7 @@ final class Plugin implements PluginInterface
 
         // NekoEcho adds its filter during archive initialization at the default weight.
         Feedback::pluginHandle()->comment_100 = self::CALLBACK;
+        Hooks::factory('index.php')->begin = self::class . '::renewOnVisit';
         Helper::addRoute(self::ADMIN_ROUTE, self::ADMIN_PATH, Action::class, 'action');
         Helper::addRoute('neko-mail-verify-confirm', '/neko-mail-verify-confirm', Confirm::class, 'action');
         Helper::addPanel(1, self::PANEL, '评论邮箱准入', '评论邮箱准入', 'administrator');
@@ -130,6 +131,8 @@ final class Plugin implements PluginInterface
             }
             if (!$admin && empty($state['grant_id'])) {
                 self::requestVerification($email, $cookie, $store, $settings, new Browser($options));
+            } elseif (!empty($state['grant_id']) && $browserHash !== null) {
+                self::renewAfterComment($cookie, $browserHash, $store, $settings, $options);
             }
         } catch (Exception $error) {
             throw $error;
@@ -138,6 +141,50 @@ final class Plugin implements PluginInterface
         }
 
         return $comment;
+    }
+
+    public static function renewOnVisit(): void
+    {
+        $cookie = Cookie::get('nmv_browser');
+        if (!is_string($cookie) || strlen($cookie) !== 64 || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET'
+            || isset($_GET['_neko_comment_guard'])
+            || str_ends_with(rtrim((string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH), '/'), '/neko-mail-verify-confirm')) {
+            return;
+        }
+        require_once __DIR__ . '/src/Browser.php';
+        $hash = Browser::hashCookie($cookie);
+        if ($hash === null) {
+            return;
+        }
+        try {
+            $options = Options::alloc();
+            $raw = $options->plugin(self::NAME)->toArray();
+            $days = max(1, min(365, (int) ($raw['renewDays'] ?? 7)));
+            $now = time();
+            require_once __DIR__ . '/src/Renewal.php';
+            if (!Renewal::due($hash, $now, $days * 86400, false)) {
+                return;
+            }
+            require_once __DIR__ . '/src/EmailPolicy.php';
+            require_once __DIR__ . '/src/Settings.php';
+            require_once __DIR__ . '/src/Storage.php';
+            Renewal::run(new Browser($options), $cookie, $hash, Storage::open(), new Settings($raw), $now);
+        } catch (Throwable) {
+            // A public page visit can continue without refreshing a credential.
+        }
+    }
+
+    private static function renewAfterComment(string $cookie, string $hash, Storage $store, Settings $settings, Options $options): void
+    {
+        try {
+            require_once __DIR__ . '/src/Renewal.php';
+            $now = time();
+            if (Renewal::due($hash, $now, $settings->values['renewDays'] * 86400, true)) {
+                Renewal::run(new Browser($options), $cookie, $hash, $store, $settings, $now);
+            }
+        } catch (Throwable) {
+            // The admission decision was already made using the current grant.
+        }
     }
 
     private static function checkFlow(array $comment, bool $nekoEcho, int $accountId): void

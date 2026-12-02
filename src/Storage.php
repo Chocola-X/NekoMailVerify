@@ -245,6 +245,38 @@ final class Storage
         });
     }
 
+    public function renew(string $hash, int $now, Settings $settings, int $interval): ?int
+    {
+        return $this->write(function () use ($hash, $now, $settings, $interval): ?int {
+            $rows = $this->sql('SELECT g.id,g.renewed_at,g.expires_at,e.email FROM {browser_grants} g
+                JOIN {browsers} b ON b.hash=g.browser_hash
+                JOIN {emails} e ON e.id=g.email_id
+                WHERE g.browser_hash=? AND g.revoked_at IS NULL AND g.expires_at>? AND b.expires_at>? AND e.banned=0',
+                [$hash, $now, $now]);
+            $target = $now + $settings->values['grantDays'] * 86400;
+            $maxExpiry = null;
+            $changed = false;
+            while ($row = $rows->fetch()) {
+                if (!$settings->allows($row['email'])) {
+                    continue;
+                }
+                $expiry = (int) $row['expires_at'];
+                if ((int) $row['renewed_at'] <= $now - $interval && $expiry < $target) {
+                    $this->sql('UPDATE {browser_grants} SET renewed_at=?, expires_at=? WHERE id=?',
+                        [$now, $target, $row['id']]);
+                    $expiry = $target;
+                    $changed = true;
+                }
+                $maxExpiry = max($maxExpiry ?? 0, $expiry);
+            }
+            if ($changed) {
+                $this->sql('UPDATE {browsers} SET expires_at=max(expires_at,?) WHERE hash=?', [$maxExpiry, $hash]);
+            }
+
+            return $maxExpiry;
+        });
+    }
+
     private function revokeBindings(int $emailId, int $now, ?string $browserHash = null): void
     {
         $where = 'email_id = ?';

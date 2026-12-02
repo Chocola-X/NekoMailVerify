@@ -63,7 +63,8 @@ final class Browser
 
     public function sameOrigin(?string $origin): bool
     {
-        return $origin === null || hash_equals($this->origin, $origin);
+        return $origin === null || hash_equals($this->origin, $origin)
+            || ($origin === 'null' && ($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '') === 'same-origin');
     }
 
     public static function hashCookie(mixed $cookie): ?string
