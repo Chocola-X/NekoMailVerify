@@ -11,13 +11,19 @@ class Sink(socketserver.StreamRequestHandler):
         recipient = None
         data = False
         auth = False
+        message = bytearray()
         for line in self.rfile:
             command = line.strip()
             if data:
                 if command != b".":
+                    message.extend(line)
                     continue
                 with OUT.open("a") as report:
                     print(recipient.decode("ascii"), file=report)
+                if b"example.test" in recipient:
+                    import tempfile
+                    with tempfile.NamedTemporaryFile(dir=OUT.parent, prefix="fixture-mail-", suffix=".eml", delete=False) as eml:
+                        eml.write(message)
                 data = False
                 reply = b"250 accepted"
             elif command.startswith((b"EHLO ", b"HELO ")):

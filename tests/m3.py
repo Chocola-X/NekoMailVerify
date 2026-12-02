@@ -1,0 +1,133 @@
+"""Isolated multi-worker HTTP, SQLite and SMTP confirmation test."""
+from concurrent.futures import ThreadPoolExecutor
+import email
+from email import policy
+import http.cookiejar
+import json
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import HTTPCookieProcessor, HTTPRedirectHandler, ProxyHandler, Request, build_opener
+
+runtime = Path(__file__).parent / ".runtime"
+origin = "http://127.0.0.1:18660"
+post = "/archives/1/comment"
+confirm = "/neko-mail-verify-confirm"
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def call(path, jar=None, form=None, method=None, headers=None):
+    opener = build_opener(ProxyHandler({}), NoRedirect(), HTTPCookieProcessor(jar))
+    request = Request(origin + path, None if form is None else urlencode(form).encode(), headers or {}, method=method)
+    try:
+        response = opener.open(request, timeout=20)
+    except HTTPError as error:
+        response = error
+    with response:
+        return response.code, response.read().decode("utf8"), response.headers
+
+
+def comment(address, jar):
+    code, body, _ = call(post + "?_neko_comment_guard=1", jar, headers={
+        "X-Requested-With": "XMLHttpRequest", "X-Neko-Comment": "guard",
+    })
+    assert code == 200
+    return call(post, jar, {"author": "Fixture M3 guest", "mail": address, "text": "Fixture M3 comment", "parent": 1,
+                            "neko_comment_guard": json.loads(body)["token"]}, headers={
+        "X-Requested-With": "XMLHttpRequest", "X-Neko-Comment": "submit", "Referer": origin + "/archives/1/",
+    })
+
+
+def prepare():
+    admin = http.cookiejar.CookieJar()
+    code, page, _ = call("/admin/login.php", admin)
+    assert code == 200
+    action = re.search(r'<form action="http://127\.0\.0\.1:18660([^"]+)"', page)[1]
+    assert call(action, admin, {"name": "fixtureadmin", "password": "fixture-admin-password"},
+                headers={"Referer": origin + "/admin/login.php"})[0] == 302
+    code, page, _ = call("/admin/plugins.php", admin)
+    assert code == 200
+    activation = re.search(r'href="http://127\.0\.0\.1:18660([^"]*[?&]activate=NekoMailVerify[^"]*)"', page)
+    if activation:
+        assert call(activation[1], admin, headers={"Referer": origin + "/admin/plugins.php"})[0] == 302
+    settings = {"smtpHost": "127.0.0.1", "smtpPort": 18663, "smtpUser": "fixture",
+                "fromAddress": "sender@example.test", "emailCount": 2, "ipCount": 2}
+    with db:
+        db.execute("UPDATE typecho_options SET value=? WHERE name='plugin:NekoMailVerify'", (json.dumps(settings),))
+        db.execute("UPDATE typecho_options SET value='0' WHERE name='commentsPostIntervalEnable'")
+        db.execute("DELETE FROM typecho_nmv_send_events")
+
+
+db = sqlite3.connect(runtime / "site/usr/fixture.db")
+prepare()
+desktop, phone = http.cookiejar.CookieJar(), http.cookiejar.CookieJar()
+address = "fixture-" + secrets.token_hex(5) + "@example.test"
+mail_files = set(runtime.glob("fixture-mail-*.eml"))
+start_rows = db.execute("SELECT count(*) FROM typecho_comments").fetchone()[0]
+code, message, headers = comment(address, desktop)
+assert code == 403 and "验证邮件已发送" in message, (code, re.findall(r"NekoEcho:[^<]+", message))
+assert any(c.name.endswith("nmv_browser") and c.has_nonstandard_attr("HttpOnly") for c in desktop)
+assert "no-store" in headers.get("Cache-Control", "")
+assert len(set(runtime.glob("fixture-mail-*.eml")) - mail_files) == 1
+mime = email.message_from_bytes((set(runtime.glob("fixture-mail-*.eml")) - mail_files).pop().read_bytes(), policy=policy.default)
+body = mime.get_body(preferencelist=("plain",)).get_content()
+assert "若非本人申请" in body
+token = re.search(r"http://127\.0\.0\.1:18660/neko-mail-verify-confirm#([a-f0-9]{64})", body)[1]
+assert db.execute("SELECT count(*) FROM typecho_comments").fetchone()[0] == start_rows
+print("SMTP captured one real multipart message and 403 stored host-only browser cookie")
+
+with ThreadPoolExecutor(max_workers=4) as executor:
+    duplicates = list(executor.map(lambda _: comment(address, desktop), range(4)))
+assert all(code == 403 and "已发送过" in body for code, body, _ in duplicates)
+assert db.execute("SELECT count(*) FROM typecho_nmv_send_events").fetchone()[0] == 1
+print("Four concurrent duplicate applications reused pending challenge with one reservation")
+
+assert call(confirm, phone, method="HEAD")[0] == 200
+code, page, head = call(confirm, phone)
+assert code == 200 and "no-store" in head["Cache-Control"] and head["Referrer-Policy"] == "no-referrer"
+assert db.execute("SELECT count(*) FROM typecho_nmv_browser_grants g JOIN typecho_nmv_emails e ON g.email_id=e.id WHERE e.email=?",
+                  (address,)).fetchone()[0] == 0
+csrf = re.search(r'name="_nmv" value="([a-f0-9]+)"', page)[1]
+assert call(confirm, phone, {"token": token, "_nmv": "bad"})[0] == 400
+assert call(confirm, phone, {"token": token, "_nmv": csrf}, headers={"Origin": "https://example.test"})[0] == 400
+assert call(confirm, phone, {"token": secrets.token_hex(32), "_nmv": csrf})[0] == 400
+with ThreadPoolExecutor(max_workers=4) as executor:
+    results = list(executor.map(lambda _: call(confirm, phone, {"token": token, "_nmv": csrf})[0], range(4)))
+assert sorted(results) == [200, 400, 400, 400], results
+assert not any(c.name.endswith("nmv_browser") for c in phone)
+assert comment(address, desktop)[0] == 302
+print("GET/HEAD side-effect-free, origin/CSRF invalid rejected, concurrent token consumption exactly once, original browser only")
+with ThreadPoolExecutor(max_workers=4) as executor:
+    results = list(executor.map(lambda i: comment(f"quota{i}-{secrets.token_hex(3)}@example.test",
+                                                  http.cookiejar.CookieJar()), range(4)))
+assert sum(code == 403 and "已达上限" in message for code, message, headers in results) == 3
+assert sum(code == 403 and "验证邮件已发送" in message for code, message, headers in results) == 1
+assert comment(address, phone)[0] == 403
+assert db.execute("SELECT count(*) FROM typecho_nmv_send_events").fetchone()[0] == 2
+assert db.execute("SELECT count(*) FROM typecho_comments").fetchone()[0] == start_rows + 1
+print("Concurrent per-network limits enforced, exactly one manually resent comment inserted")
+
+settings = json.loads(db.execute("SELECT value FROM typecho_options WHERE name='plugin:NekoMailVerify'").fetchone()[0])
+with db:
+    db.execute("UPDATE typecho_options SET value=? WHERE name='plugin:NekoMailVerify'",
+               (json.dumps({**settings, "smtpPort": 18664, "ipCount": 10, "emailCount": 1}),))
+try:
+    failed = "failed-" + secrets.token_hex(4) + "@example.test"
+    failure_jar = http.cookiejar.CookieJar()
+    status, message, _ = comment(failed, failure_jar)
+    assert status == 403 and "邮件发送失败" in message
+    status, message, _ = comment(failed, failure_jar)
+    assert status == 403 and "已达上限" in message
+    assert db.execute("SELECT count(*) FROM typecho_nmv_send_events WHERE email=?", (failed,)).fetchone() == (1,)
+    assert comment(address, desktop)[0] == 302
+    print("Unreachable SMTP fails closed, reservation retained, authorized comments still work")
+finally:
+    with db:
+        db.execute("UPDATE typecho_options SET value=? WHERE name='plugin:NekoMailVerify'", (json.dumps(settings),))

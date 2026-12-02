@@ -14,6 +14,8 @@ use Typecho\Request;
 use Typecho\Widget\Exception;
 use Typecho\Widget\Helper\Form;
 use Typecho\Widget\Helper\Form\Element\Textarea;
+use Typecho\Widget\Helper\Form\Element\Select;
+use Typecho\Widget\Helper\Form\Element\Text;
 use Utils\Helper;
 use Widget\Feedback;
 use Widget\Options;
@@ -24,11 +26,11 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
 }
 
 /**
- * 评论邮箱准入（开发版本，尚无邮件验证）
+ * 评论浏览器邮箱验证
  *
  * @package NekoMailVerify
  * @author NekoMailVerify contributors
- * @version 0.2.0-dev
+ * @version 0.3.0-dev
  * @dependence 1.3.0
  */
 final class Plugin implements PluginInterface
@@ -52,18 +54,28 @@ final class Plugin implements PluginInterface
         // NekoEcho adds its filter during archive initialization at the default weight.
         Feedback::pluginHandle()->comment_100 = self::CALLBACK;
         Helper::addRoute(self::ADMIN_ROUTE, self::ADMIN_PATH, Action::class, 'action');
+        Helper::addRoute('neko-mail-verify-confirm', '/neko-mail-verify-confirm', Confirm::class, 'action');
         Helper::addPanel(1, self::PANEL, '评论邮箱准入', '评论邮箱准入', 'administrator');
-        return _t('开发版本，未配置邮件验证。仅限隔离测试环境使用。');
+        return _t('请配置 SMTP 和 HTTPS 后再开放评论。');
     }
 
     public static function deactivate()
     {
         Helper::removeRoute(self::ADMIN_ROUTE);
+        Helper::removeRoute('neko-mail-verify-confirm');
         Helper::removePanel(1, self::PANEL);
     }
 
     public static function config(Form $form)
     {
+        require_once __DIR__ . '/src/Settings.php';
+        foreach (Settings::NUMBERS as $key => [$default, $min, $max, $label]) {
+            $form->addInput(new Text($key, null, (string) $default, $label, "{$min}–{$max}"));
+        }
+        foreach (Settings::STRINGS as $key => [$default, $label]) {
+            $form->addInput(new Text($key, null, $default, $label));
+        }
+        $form->addInput(new Select('smtpSecurity', ['tls' => 'STARTTLS', 'ssl' => '隐式 TLS'], 'tls', 'SMTP 加密'));
         $form->addInput(new Textarea('blockedDomains', null, '', '域名黑名单', '用换行分隔域名。包含指定域名的子域名。'));
         $form->addInput(new Textarea('allowedDomains', null, '', '域名白名单', '用换行分隔域名。仅豁免内置临时邮箱名单。'));
     }
@@ -71,10 +83,11 @@ final class Plugin implements PluginInterface
     public static function configCheck(array $settings): void
     {
         require_once __DIR__ . '/src/EmailPolicy.php';
+        require_once __DIR__ . '/src/Settings.php';
         try {
-            self::domainOptions($settings);
+            new Settings($settings);
         } catch (InvalidArgumentException) {
-            throw new PluginException(_t('域名名单含有无效域名或超出大小限制。'));
+            throw new PluginException(_t('请检查域名、SMTP 参数和额度设置范围。'));
         }
     }
 
@@ -86,6 +99,8 @@ final class Plugin implements PluginInterface
     {
         require_once __DIR__ . '/src/EmailPolicy.php';
         require_once __DIR__ . '/src/Storage.php';
+        require_once __DIR__ . '/src/Browser.php';
+        require_once __DIR__ . '/src/Settings.php';
 
         $options = Options::alloc();
         $nekoEcho = $options->theme === 'NekoEcho';
@@ -102,19 +117,19 @@ final class Plugin implements PluginInterface
 
         try {
             $admin = $accountId !== 0 && $user->pass('administrator', true) && $comment['mail'] === $user->mail;
-            $cookie = Cookie::get('nmv_browser');
-            $browserHash = is_string($cookie) && preg_match('/^[a-f0-9]{64}$/D', $cookie) === 1
-                ? hash('sha256', $cookie) : null;
-            $state = Storage::open()->lookup($email, $browserHash, time());
+            $cookie = Cookie::get(Browser::KEY);
+            $browserHash = Browser::hashCookie($cookie);
+            $store = Storage::open();
+            $state = $store->lookup($email, $browserHash, time());
             if ((int) ($state['banned'] ?? 0) === 1) {
                 self::deny($nekoEcho, '当前邮箱没有评论权限。');
             }
-            [$blocked, $allowed] = self::domainOptions($options->plugin(self::NAME)->toArray());
-            if (!EmailPolicy::allows($email, $blocked, $allowed, EmailPolicy::builtIn())) {
+            $settings = Settings::current();
+            if (!$settings->allows($email)) {
                 self::deny($nekoEcho, '请使用能够长期联系到您的邮箱，不支持当前邮箱域名。');
             }
             if (!$admin && empty($state['grant_id'])) {
-                self::deny($nekoEcho, '当前浏览器需要先验证邮箱。');
+                self::requestVerification($email, $cookie, $store, $settings, new Browser($options));
             }
         } catch (Exception $error) {
             throw $error;
@@ -137,15 +152,37 @@ final class Plugin implements PluginInterface
         }
     }
 
-    private static function domainOptions(array $settings): array
+    private static function requestVerification(string $email, ?string $cookie, Storage $store, Settings $settings, Browser $browser): void
     {
-        $blocked = $settings['blockedDomains'] ?? '';
-        $allowed = $settings['allowedDomains'] ?? '';
-        if (!is_string($blocked) || !is_string($allowed)) {
-            throw new InvalidArgumentException('Invalid policy configuration');
+        $network = bin2hex(Browser::network($_SERVER['REMOTE_ADDR'] ?? ''));
+        $attempt = $store->reserve($email, $cookie, $network, $settings);
+        $state = $attempt['state'];
+        $isNew = $state === 'new';
+        if ($state === 'authorized') {
+            return;
+        }
+        if ($isNew) {
+            try {
+                $browser->cookie(Cookie::getPrefix() . Browser::KEY, $attempt['cookie'], $attempt['expiry']);
+                require_once __DIR__ . '/src/Mailer.php';
+                $url = $browser->url(Confirm::PATH) . '#' . $attempt['token'];
+                $password = defined('NMV_SMTP_PASSWORD') ? (string) NMV_SMTP_PASSWORD : '';
+                $state = Mailer::send($settings, $password, $email, $url);
+            } catch (Throwable) {
+                $state = 'failed';
+            }
+            $store->delivery($attempt['id'], $state);
         }
 
-        return [EmailPolicy::index($blocked), EmailPolicy::index($allowed)];
+        self::deny(true, match ($state) {
+            'sent' => $isNew
+                ? '验证邮件已发送，请在 ' . $settings->values['tokenHours'] . ' 小时内确认，然后回到此页面再次发送评论。'
+                : '验证邮件已发送过啦，请检查收件箱和垃圾邮件，完成验证后再次发送评论喵～',
+            'limited' => '当前验证申请次数已达上限，请稍后再试。',
+            'banned' => '当前邮箱没有评论权限。',
+            'failed' => '验证邮件发送失败，暂时无法完成认证，请稍后再试。',
+            default => '验证邮件正在处理或发送结果暂未确认，请检查邮箱，稍后再试。',
+        });
     }
 
     private static function deny(bool $nekoEcho, string $message): never
