@@ -1,0 +1,9 @@
+{"method":"GET","path":"\/archives\/1\/","guard":false,"status":200,"peakBytes":2097152,"sqlReads":15,"sqlWrites":1,"sqlMs":58.344}
+{"method":"GET","path":"\/archives\/1\/comment","guard":true,"status":200,"peakBytes":2097152,"sqlReads":4,"sqlWrites":0,"sqlMs":0.584}
+{"method":"POST","path":"\/archives\/1\/comment","guard":false,"status":200,"peakBytes":2097152,"sqlReads":14,"sqlWrites":2,"sqlMs":66.718}
+{"method":"GET","path":"\/archives\/1\/","guard":false,"status":200,"peakBytes":2097152,"sqlReads":15,"sqlWrites":0,"sqlMs":1.667}
+{"method":"GET","path":"\/archives\/1\/","guard":false,"status":200,"peakBytes":2097152,"sqlReads":15,"sqlWrites":0,"sqlMs":1.466}
+{"method":"POST","path":"\/index.php\/action\/login","guard":false,"status":200,"peakBytes":2097152,"sqlReads":2,"sqlWrites":1,"sqlMs":64.433}
+{"method":"POST","path":"\/archives\/3\/comment","guard":false,"status":200,"peakBytes":2097152,"sqlReads":11,"sqlWrites":3,"sqlMs":163.998}
+{"method":"POST","path":"\/index.php\/action\/login","guard":false,"status":200,"peakBytes":2097152,"sqlReads":2,"sqlWrites":1,"sqlMs":62.786}
+{"method":"POST","path":"\/archives\/3\/comment","guard":false,"status":200,"peakBytes":2097152,"sqlReads":12,"sqlWrites":3,"sqlMs":107.116}

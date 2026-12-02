@@ -1,0 +1,71 @@
+{
+  "mode": "baseline",
+  "initial": [
+    {
+      "requestId": "1B200E2530CAEB443BF3048E13ADF3EA",
+      "method": "GET",
+      "path": "/archives/1/",
+      "guard": false,
+      "type": "Document",
+      "status": 200,
+      "ttfbMs": 65.627
+    }
+  ],
+  "before": {
+    "author": "Fixture Guest",
+    "mail": "Guest@Example.test",
+    "url": "https://example.test/",
+    "text": "Fixture browser comment <script>fixture-marker</script>",
+    "parent": "1"
+  },
+  "after": {
+    "author": "Fixture Guest",
+    "mail": "Guest@Example.test",
+    "url": "https://example.test/",
+    "text": "",
+    "parent": null
+  },
+  "ui": {
+    "dialogue": "现在正在阅读主人文章的 评论区 部分",
+    "buttonDisabled": false,
+    "location": "/archives/1/"
+  },
+  "cookies": [],
+  "requests": [
+    {
+      "requestId": "36426.1012",
+      "method": "GET",
+      "path": "/archives/1/comment",
+      "guard": true,
+      "type": "Fetch",
+      "status": 200,
+      "ttfbMs": 3.766
+    },
+    {
+      "requestId": "36426.1013",
+      "method": "POST",
+      "path": "/archives/1/comment",
+      "guard": false,
+      "type": "Fetch"
+    },
+    {
+      "requestId": "36426.1013",
+      "method": "GET",
+      "path": "/archives/1/",
+      "guard": false,
+      "type": "Fetch",
+      "redirectFrom": 302,
+      "status": 200,
+      "ttfbMs": 10.845
+    },
+    {
+      "requestId": "36426.1014",
+      "method": "GET",
+      "path": "/archives/1/",
+      "guard": false,
+      "type": "Fetch",
+      "status": 200,
+      "ttfbMs": 11.977
+    }
+  ]
+}
