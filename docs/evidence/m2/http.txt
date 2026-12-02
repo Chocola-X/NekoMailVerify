@@ -1,0 +1,25 @@
+history/remember cookie and forged authorId: HTTP 403, comments +0, notifications +0
+random bearer: HTTP 403, comments +0, notifications +0
+authorized address, domain case normalized: HTTP 302, comments +1, notifications +1
+local part case preserved: HTTP 403, comments +0, notifications +0
+same browser different email: HTTP 403, comments +0, notifications +0
+blocked disposable domain: HTTP 403, comments +0, notifications +0
+custom policy allowlist still needs grant: HTTP 403, comments +0, notifications +0
+custom policy blocklist wins: HTTP 403, comments +0, notifications +0
+normal account uses actual mailbox: HTTP 403, comments +0, notifications +0
+Typecho administrator exemption: HTTP 302, comments +1, notifications +1
+admin ban: HTTP 403
+admin ban: HTTP 403
+admin revoke: HTTP 302
+revoked browser denied: HTTP 403, comments +0, notifications +0
+other browser still allowed: HTTP 302, comments +1, notifications +1
+admin ban: HTTP 302
+banned despite other browser grant: HTTP 403, comments +0, notifications +0
+admin unban: HTTP 302
+unban does not revive grant: HTTP 403, comments +0, notifications +0
+unavailable admission table fails closed: HTTP 403, comments +0, notifications +0
+Typecho deactivate: HTTP 302
+core comment when plugin disabled: HTTP 302, comments +1, notifications +1
+Typecho activate: HTTP 302
+activation preserves revoked authorization: HTTP 403, comments +0, notifications +0
+M2 isolated HTTP and state assertions passed

@@ -1,0 +1,16 @@
+Alternate prefix and repeat migration
+Preemptive ban persists without grant
+Admission uses indexed email, grant and browser keys
+SEARCH e USING INDEX sqlite_autoindex_alternate_nmv_emails_1 (email=?)
+SEARCH g USING INDEX sqlite_autoindex_alternate_nmv_browser_grants_1 (email_id=? AND browser_hash=?) LEFT-JOIN
+SEARCH b USING INDEX sqlite_autoindex_alternate_nmv_browsers_1 (hash=?) LEFT-JOIN
+Offline snapshot parsed all 10520 entries
+Disposable subdomain denied
+Similar domain not matched
+Custom allowlist overrides built-in only
+Custom blocklist has priority
+Privacy forwarding domain allowed: duck.com
+Privacy forwarding domain allowed: mozmail.com
+Privacy forwarding domain allowed: privaterelay.appleid.com
+Privacy forwarding domain allowed: addy.io
+Privacy forwarding domain allowed: simplelogin.com

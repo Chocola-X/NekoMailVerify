@@ -1,0 +1,179 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TypechoPlugin\NekoMailVerify;
+
+use PDO;
+use RuntimeException;
+use Throwable;
+use Typecho\Db;
+
+final class Storage
+{
+    private string $prefix;
+
+    public function __construct(private readonly PDO $pdo, string $prefix)
+    {
+        if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $prefix)) {
+            throw new RuntimeException('Invalid Typecho table prefix');
+        }
+        $this->prefix = $prefix . 'nmv_';
+    }
+
+    public static function open(): self
+    {
+        $db = Db::get();
+        if ($db->getAdapterName() !== 'Pdo_SQLite') {
+            throw new RuntimeException('NekoMailVerify requires Typecho PDO SQLite');
+        }
+        $file = $db->getConfig(Db::WRITE)->file;
+        if (!is_string($file) || !is_file($file)) {
+            throw new RuntimeException('SQLite database file is unavailable');
+        }
+
+        $pdo = new PDO('sqlite:' . $file, options: [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_TIMEOUT => 2,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        ]);
+        $pdo->exec('PRAGMA foreign_keys = ON');
+        return new self($pdo, $db->getPrefix());
+    }
+
+    public function migrate(): void
+    {
+        $this->write(function (): void {
+            $this->sql('CREATE TABLE IF NOT EXISTS {meta} (name TEXT PRIMARY KEY, value INTEGER NOT NULL)');
+            $version = (int) $this->sql("SELECT value FROM {meta} WHERE name = 'schema'")->fetchColumn();
+            if ($version === 1) {
+                return;
+            }
+            if ($version !== 0) {
+                throw new RuntimeException('Unsupported schema version');
+            }
+
+            $this->sql('CREATE TABLE {emails} (
+                id INTEGER PRIMARY KEY,
+                email TEXT COLLATE BINARY NOT NULL UNIQUE,
+                banned INTEGER NOT NULL DEFAULT 0 CHECK (banned IN (0, 1)),
+                first_verified_at INTEGER,
+                last_verified_at INTEGER,
+                note TEXT NOT NULL DEFAULT \'\'
+            )');
+            $this->sql('CREATE TABLE {browsers} (
+                hash TEXT COLLATE BINARY PRIMARY KEY NOT NULL,
+                created_at INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL
+            )');
+            $this->sql('CREATE TABLE {browser_grants} (
+                id INTEGER PRIMARY KEY,
+                email_id INTEGER NOT NULL REFERENCES {emails} (id),
+                browser_hash TEXT COLLATE BINARY NOT NULL REFERENCES {browsers} (hash),
+                granted_at INTEGER NOT NULL,
+                renewed_at INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL,
+                revoked_at INTEGER,
+                UNIQUE (email_id, browser_hash)
+            )');
+            $this->sql('CREATE INDEX {grants_browser_expiry} ON {browser_grants} (browser_hash, expires_at)');
+            $this->sql('CREATE TABLE {challenges} (
+                id INTEGER PRIMARY KEY,
+                token_hash TEXT COLLATE BINARY NOT NULL UNIQUE,
+                email_id INTEGER NOT NULL REFERENCES {emails} (id),
+                browser_hash TEXT COLLATE BINARY NOT NULL REFERENCES {browsers} (hash),
+                state TEXT NOT NULL CHECK (state IN (
+                    \'reserved\', \'sending\', \'sent\', \'failed\', \'unknown\', \'confirmed\', \'expired\', \'cancelled\'
+                )),
+                created_at INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL
+            )');
+            $this->sql('CREATE INDEX {challenges_email_browser} ON {challenges} (email_id, browser_hash, expires_at)');
+            $this->sql("INSERT INTO {meta} (name, value) VALUES ('schema', 1)");
+        });
+    }
+
+    public function lookup(string $email, ?string $browserHash, int $now): ?array
+    {
+        $state = $this->sql('SELECT e.banned, CASE WHEN b.hash IS NOT NULL THEN g.id END AS grant_id
+            FROM {emails} AS e
+            LEFT JOIN {browser_grants} AS g
+                ON g.email_id = e.id AND g.browser_hash = ? AND g.expires_at > ? AND g.revoked_at IS NULL
+            LEFT JOIN {browsers} AS b ON b.hash = g.browser_hash AND b.expires_at > ?
+            WHERE e.email = ?',
+            [$browserHash, $now, $now, $email]
+        )->fetch();
+
+        return $state === false ? null : $state;
+    }
+
+    public function setBan(string $email, bool $banned, int $now): void
+    {
+        $this->write(function () use ($email, $banned, $now): void {
+            $id = $this->sql('SELECT id FROM {emails} WHERE email = ?', [$email])->fetchColumn();
+            if ($id === false) {
+                if ($banned) {
+                    $this->sql('INSERT INTO {emails} (email, banned) VALUES (?, 1)', [$email]);
+                }
+                return;
+            }
+            if ($banned) {
+                $this->revokeBindings((int) $id, $now);
+            }
+            $this->sql('UPDATE {emails} SET banned = ? WHERE id = ?', [(int) $banned, $id]);
+        });
+    }
+
+    public function revoke(string $email, ?int $grantId, int $now): void
+    {
+        $this->write(function () use ($email, $grantId, $now): void {
+            $id = $this->sql('SELECT id FROM {emails} WHERE email = ?', [$email])->fetchColumn();
+            if ($id === false) {
+                return;
+            }
+            if ($grantId === null) {
+                $this->revokeBindings((int) $id, $now);
+                return;
+            }
+            $browserHash = $this->sql('SELECT browser_hash FROM {browser_grants} WHERE id = ? AND email_id = ?',
+                [$grantId, $id])->fetchColumn();
+            if ($browserHash !== false) {
+                $this->revokeBindings((int) $id, $now, $browserHash);
+            }
+        });
+    }
+
+    private function revokeBindings(int $emailId, int $now, ?string $browserHash = null): void
+    {
+        $where = 'email_id = ?';
+        $params = [$emailId];
+        if ($browserHash !== null) {
+            $where .= ' AND browser_hash = ?';
+            $params[] = $browserHash;
+        }
+        $this->sql("UPDATE {browser_grants} SET revoked_at = ? WHERE $where AND revoked_at IS NULL", [$now, ...$params]);
+        $this->sql("UPDATE {challenges} SET state = 'cancelled' WHERE $where
+            AND state IN ('reserved', 'sending', 'sent', 'unknown')", $params);
+    }
+
+    private function sql(string $sql, array $params = []): \PDOStatement
+    {
+        $query = preg_replace('/\{([a-z_]+)\}/', '"' . $this->prefix . '$1"', $sql);
+        $statement = $this->pdo->prepare($query);
+        $statement->execute($params);
+        return $statement;
+    }
+
+    private function write(callable $operation): void
+    {
+        // SQLite takes the write reservation before any state read.
+        $this->pdo->exec('BEGIN IMMEDIATE');
+        try {
+            $operation();
+            $this->pdo->exec('COMMIT');
+        } catch (Throwable $error) {
+            $this->pdo->exec('ROLLBACK');
+            throw $error;
+        }
+    }
+}
