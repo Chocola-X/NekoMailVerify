@@ -1,0 +1,51 @@
+{
+  "desktop": [
+    {
+      "path": "/archives/1/comment",
+      "method": "GET"
+    },
+    {
+      "path": "/archives/1/comment",
+      "method": "POST"
+    },
+    {
+      "path": "/archives/1/comment",
+      "method": "GET"
+    },
+    {
+      "path": "/archives/1/comment",
+      "method": "POST"
+    },
+    {
+      "path": "/archives/1/",
+      "method": "GET"
+    },
+    {
+      "path": "/archives/1/",
+      "method": "GET"
+    }
+  ],
+  "mobile": [
+    {
+      "path": "/neko-mail-verify-confirm",
+      "method": "GET"
+    },
+    {
+      "path": "/neko-mail-verify-confirm",
+      "method": "POST"
+    },
+    {
+      "path": "/neko-mail-verify-confirm",
+      "method": "GET"
+    },
+    {
+      "path": "/neko-mail-verify-confirm",
+      "method": "POST"
+    }
+  ],
+  "mobileBrowserCredential": false,
+  "desktopManualRetrySucceeded": true,
+  "configuredBackgroundOnly": true,
+  "confirmationExtraRequests": 4,
+  "reusedLinkRejected": true
+}

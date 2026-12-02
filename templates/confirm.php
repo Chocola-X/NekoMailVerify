@@ -5,6 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= $mode === 'success' ? '邮箱已验证' : '确认评论邮箱' ?></title>
+<?php if ($background !== ''): ?><link rel="icon" href="data:,"><?php endif; ?>
 <style>
 :root {
     color-scheme: light;
@@ -22,13 +23,45 @@ body {
     min-height: 100vh;
     min-height: 100svh;
     margin: 0;
-    padding: clamp(1rem, 5vw, 3rem);
+    padding: clamp(2rem, 5vw, 3rem) clamp(1rem, 5vw, 3rem);
     background: linear-gradient(145deg, var(--cream), var(--blush));
     color: var(--text);
     font: 1rem/1.75 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
 }
-.card {
+.page-background {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: .72;
+    pointer-events: none;
+}
+.card-shell {
+    position: relative;
+    z-index: 1;
     width: min(100%, 35rem);
+}
+.card-shell::before,
+.card-shell::after {
+    content: '';
+    position: absolute;
+    z-index: 2;
+    top: -1.05rem;
+    width: 2.5rem;
+    height: 2.5rem;
+    border: solid var(--pink);
+    border-width: 2px 0 0 2px;
+    border-radius: 5px 0 0;
+    background: #fff;
+    transform: rotate(45deg);
+    clip-path: polygon(0 0, 100% 0, 0 100%);
+    pointer-events: none;
+}
+.card-shell::before { left: 2.5rem; }
+.card-shell::after { right: 2.5rem; }
+.card {
+    position: relative;
     padding: clamp(1.25rem, 5vw, 2.5rem);
     border: 2px solid var(--pink);
     border-radius: 1.875rem;
@@ -53,7 +86,7 @@ p { margin: 0; }
     background: var(--blush);
 }
 .notice p:first-child { text-wrap: balance; }
-form { margin-top: 1.25rem; }
+form { display: flex; justify-content: flex-end; margin-top: 1.25rem; }
 button {
     min-height: 2.75rem;
     padding: .5rem 1.4rem;
@@ -75,10 +108,13 @@ button:disabled {
 }
 .hint { margin-top: .75rem; color: var(--choco); }
 .hint[hidden] { display: none; }
-@media (max-width: 30rem) { button { width: 100%; } }
 </style>
 </head>
 <body>
+<?php if ($background !== ''): ?>
+<img class="page-background" src="<?= htmlspecialchars($background, ENT_QUOTES, 'UTF-8') ?>" alt="" referrerpolicy="no-referrer">
+<?php endif; ?>
+<div class="card-shell">
 <main class="card">
 <?php if ($mode === 'form'): ?>
 <h1>确认评论邮箱</h1>
@@ -114,5 +150,6 @@ if (/^[a-f0-9]{64}$/.test(token)) {
 <p>确认链接无效、已使用或已过期。请从发起申请的浏览器重新尝试评论。</p>
 <?php endif; ?>
 </main>
+</div>
 </body>
 </html>

@@ -7,6 +7,7 @@ const runtime = new URL('./.runtime/', import.meta.url);
 const origin = 'http://127.0.0.1:18660';
 const address = `browser-${randomBytes(5).toString('hex')}@example.test`;
 const styleReview = process.argv.includes('--style-review');
+const backgroundPath = process.env.NMV_CONFIRM_BACKGROUND_PATH;
 const info = await fetch('http://127.0.0.1:18662/json/version').then(res => res.json());
 const ws = new WebSocket(info.webSocketDebuggerUrl);
 await new Promise(resolve => ws.addEventListener('open', resolve, { once: true }));
@@ -24,7 +25,8 @@ ws.addEventListener('message', ({ data }) => {
     } else if (item.method === 'Network.requestWillBeSent') {
         const { request, type } = item.params;
         const url = new URL(request.url);
-        if (url.origin === origin) traffic.push({ session: item.sessionId, path: url.pathname, method: request.method, type, origin: request.headers.Origin ?? request.headers.origin });
+        if (url.origin === origin) traffic.push({ session: item.sessionId, path: url.pathname, method: request.method, type, origin: request.headers.Origin ?? request.headers.origin,
+            referred: Boolean(request.headers.Referer ?? request.headers.referer) });
         else if (styleReview && ['http:', 'https:'].includes(url.protocol)) external.push(item.sessionId);
     }
 });
@@ -103,6 +105,14 @@ for path in Path(sys.argv[1]).glob('fixture-mail-*.eml'):
     const cleanedForm = await mobile.js("document.body.textContent.includes('若非本人申请')");
     assert.equal(cleanedForm, true);
     if (styleReview) {
+        assert.ok(await mobile.js(`(() => {
+            const form = document.querySelector('form').getBoundingClientRect();
+            const button = document.querySelector('button').getBoundingClientRect();
+            const card = document.querySelector('.card-shell');
+            return Math.abs(form.right - button.right) < 1 && button.left > form.left
+                && getComputedStyle(card, '::before').content !== 'none'
+                && getComputedStyle(card, '::after').content !== 'none';
+        })()`));
         await mobile.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
         await snap(mobile, 'confirm-desktop.png');
         await mobile.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 850, deviceScaleFactor: 1, mobile: true });
@@ -127,13 +137,21 @@ for path in Path(sys.argv[1]).glob('fixture-mail-*.eml'):
         await waitFor(mobile, "document.body.textContent.includes('确认链接无效')");
         await snap(mobile, 'confirm-invalid.png');
         assert.equal(external.filter(session => session === mobile.sessionId).length, 0);
-        assert.deepEqual(traffic.filter(row => row.session === mobile.sessionId && row.type !== 'Document'), []);
+        const resources = traffic.filter(row => row.session === mobile.sessionId && row.type !== 'Document');
+        if (backgroundPath) {
+            assert.ok(resources.length > 0 && resources.every(row => row.type === 'Image' && row.path === backgroundPath && !row.referred),
+                JSON.stringify(resources.map(({path, type, referred}) => ({path, type, referred}))));
+        } else {
+            assert.deepEqual(resources, []);
+        }
     }
     console.log(JSON.stringify({
         desktop: traffic.filter(row => row.session === desktop.sessionId && (row.path.includes('/comment') || row.type === 'Fetch')).map(({ path, method }) => ({ path, method })),
         mobile: traffic.filter(row => row.session === mobile.sessionId && row.path.startsWith('/neko-mail-verify')).map(({ path, method }) => ({ path, method })),
         mobileBrowserCredential: false, desktopManualRetrySucceeded: true,
-        ...(styleReview ? { confirmationExtraRequests: 0, reusedLinkRejected: true } : {}),
+        ...(styleReview ? { configuredBackgroundOnly: Boolean(backgroundPath),
+            confirmationExtraRequests: traffic.filter(row => row.session === mobile.sessionId && row.type !== 'Document').length,
+            reusedLinkRejected: true } : {}),
     }, null, 2));
 } catch (error) {
     console.error(traffic.filter(row => row.session === mobile.sessionId).map(({method,path,origin}) => ({method,path,origin})));

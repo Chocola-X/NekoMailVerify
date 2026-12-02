@@ -31,3 +31,9 @@ Typecho 的原生容器使用 flex，直接放入的标题、标签、筛选器�
 确认页借用 NekoEcho 评论卡片的奶油色、粉色边框、棕色按钮和圆角。桌面和移动端均使用内联样式和系统字体。Chromium 复测从邮件链接进入、主动确认、桌面手动重试和重复链接拒绝。确认页未发起文档之外的资源请求。
 
 [桌面确认](evidence/confirmation-style/confirm-desktop.png) · [手机确认](evidence/confirmation-style/confirm-mobile.png) · [成功](evidence/confirmation-style/confirm-success.png) · [无效链接](evidence/confirmation-style/confirm-invalid.png) · [浏览器网络记录](evidence/confirmation-style/browser.json)
+
+## 0.9.5-preview 确认页外观设置
+
+猫耳参考本地 NekoLogin 登录卡片，用确认页的内联 CSS 构成。确认按钮在桌面和手机都右对齐。插件设置中的背景图 URL 支持站内路径和同源绝对地址。确认页无第三方资源。留空不发起图片请求；配置图片后浏览器只加载该图片，不发送 Referer。
+
+[桌面默认](evidence/confirmation-appearance/default/confirm-desktop.png) · [移动默认](evidence/confirmation-appearance/default/confirm-mobile.png) · [移动自定义背景](evidence/confirmation-appearance/image/confirm-mobile.png) · [实测](evidence/confirmation-appearance/http.txt)

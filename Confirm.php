@@ -34,6 +34,7 @@ final class Confirm extends Widget implements ActionInterface
         }
 
         require_once __DIR__ . '/src/Browser.php';
+        require_once __DIR__ . '/src/Settings.php';
         $mode = 'error';
         $csrf = '';
         try {
@@ -52,7 +53,6 @@ final class Confirm extends Widget implements ActionInterface
                 && is_string($_POST['_nmv'] ?? null)
                 && hash_equals(self::csrf($nonce), $_POST['_nmv'])) {
                 require_once __DIR__ . '/src/EmailPolicy.php';
-                require_once __DIR__ . '/src/Settings.php';
                 require_once __DIR__ . '/src/Storage.php';
                 $settings = Settings::current();
                 // Parse policy before acquiring the SQLite write reservation.
@@ -68,9 +68,18 @@ final class Confirm extends Widget implements ActionInterface
             $mode = 'unavailable';
         }
 
+        $background = '';
+        try {
+            $options = Options::alloc();
+            $raw = $options->plugin(Plugin::NAME)->toArray();
+            $background = Settings::confirmationBackground($raw['confirmationBackgroundUrl'] ?? '', $options->originalSiteUrl);
+        } catch (Throwable) {
+            // A missing or invalid image setting should not affect confirmation.
+        }
         $scriptNonce = base64_encode(random_bytes(24));
+        $imagePolicy = $background === '' ? '' : "img-src 'self' data:; ";
         header("Content-Security-Policy: default-src 'none'; script-src 'nonce-$scriptNonce'; style-src 'unsafe-inline'; "
-            . "form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+            . $imagePolicy . "form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
         if ($mode === 'error' || $mode === 'unavailable') {
             $this->response->setStatus($mode === 'error' ? 400 : 503);
         }

@@ -92,6 +92,7 @@ final class Settings
             throw new InvalidArgumentException('Invalid built-in domain policy switch');
         }
         $values['useBuiltInDomains'] = $builtIn;
+        $values['confirmationBackgroundUrl'] = $settings['confirmationBackgroundUrl'] ?? '';
         foreach (['blockedDomains', 'allowedDomains'] as $key) {
             $list = $settings[$key] ?? '';
             if (!is_string($list)) {
@@ -107,6 +108,39 @@ final class Settings
     public static function current(): self
     {
         return new self(Options::alloc()->plugin(Plugin::NAME)->toArray());
+    }
+
+    public static function confirmationBackground(mixed $value, string $siteUrl): string
+    {
+        if (!is_string($value) || strlen($value) > 2048) {
+            throw new InvalidArgumentException('Invalid background image URL');
+        }
+        $url = trim($value);
+        if ($url === '') {
+            return '';
+        }
+        if (preg_match('/[\x00-\x20\x7f]/', $url) || strpbrk($url, "'\"<>\\") !== false) {
+            throw new InvalidArgumentException('Invalid background image URL');
+        }
+        if (str_starts_with($url, '/') && !str_starts_with($url, '//')) {
+            return $url;
+        }
+
+        $parts = parse_url($url);
+        $site = parse_url($siteUrl);
+        if (!filter_var($url, FILTER_VALIDATE_URL) || !is_array($parts) || !is_array($site)
+            || !in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)
+            || isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment'])
+            || self::imageOrigin($parts) !== self::imageOrigin($site)) {
+            throw new InvalidArgumentException('Invalid background image URL');
+        }
+        return $url;
+    }
+
+    private static function imageOrigin(array $parts): array
+    {
+        $scheme = strtolower($parts['scheme'] ?? '');
+        return [$scheme, strtolower($parts['host'] ?? ''), $parts['port'] ?? ($scheme === 'https' ? 443 : 80)];
     }
 
     public function allows(string $email): bool
