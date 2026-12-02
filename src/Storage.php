@@ -118,6 +118,15 @@ final class Storage
         });
     }
 
+    public function uninstall(): void
+    {
+        $this->write(function (): void {
+            foreach (['challenges', 'browser_grants', 'browsers', 'emails', 'send_events', 'logs', 'secrets', 'meta'] as $table) {
+                $this->sql("DROP TABLE IF EXISTS {{$table}}");
+            }
+        });
+    }
+
     public function lookup(string $email, ?string $browserHash, int $now): ?array
     {
         $state = $this->sql('SELECT e.banned, CASE WHEN b.hash IS NOT NULL THEN g.id END AS grant_id
@@ -303,6 +312,18 @@ final class Storage
     public function setSecret(string $secret): void
     {
         $this->sql("REPLACE INTO {secrets} (name,value) VALUES ('smtp',?)", [$secret]);
+    }
+
+    public function saveOptions(array $settings): void
+    {
+        $this->sql("REPLACE INTO {secrets} (name,value) VALUES ('settings',?)",
+            [json_encode($settings, JSON_THROW_ON_ERROR)]);
+    }
+
+    public function savedOptions(): array
+    {
+        $settings = $this->sql("SELECT value FROM {secrets} WHERE name='settings'")->fetchColumn();
+        return $settings === false ? [] : json_decode($settings, true, flags: JSON_THROW_ON_ERROR);
     }
 
     public function log(string $category, string $event, string $subject, Settings $settings): void

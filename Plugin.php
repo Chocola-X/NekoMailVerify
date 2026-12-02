@@ -19,6 +19,7 @@ use Typecho\Widget\Helper\Form\Element\Text;
 use Utils\Helper;
 use Widget\Feedback;
 use Widget\Options;
+use Widget\Plugins\Edit;
 use Widget\User;
 
 if (!defined('__TYPECHO_ROOT_DIR__')) {
@@ -30,7 +31,7 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
  *
  * @package NekoMailVerify
  * @author NekoMailVerify contributors
- * @version 0.5.0-dev
+ * @version 0.9.0-preview
  * @dependence 1.3.0
  */
 final class Plugin implements PluginInterface
@@ -62,6 +63,12 @@ final class Plugin implements PluginInterface
 
     public static function deactivate()
     {
+        require_once __DIR__ . '/src/Storage.php';
+        try {
+            Storage::open()->saveOptions(Options::alloc()->plugin(self::NAME)->toArray());
+        } catch (Throwable) {
+            throw new PluginException(_t('无法备份 NekoMailVerify 设置，停用前请检查数据库。'));
+        }
         Helper::removeRoute(self::ADMIN_ROUTE);
         Helper::removeRoute('neko-mail-verify-confirm');
         Helper::removePanel(1, self::PANEL);
@@ -94,6 +101,16 @@ final class Plugin implements PluginInterface
 
     public static function personalConfig(Form $form)
     {
+    }
+
+    public static function configHandle(array $settings, bool $isInit): void
+    {
+        require_once __DIR__ . '/src/Storage.php';
+        $store = Storage::open();
+        if ($isInit) {
+            $settings = $store->savedOptions() + $settings;
+        }
+        Edit::configPlugin(self::NAME, $settings);
     }
 
     public static function beforeComment(array $comment): array

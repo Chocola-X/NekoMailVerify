@@ -1,0 +1,35 @@
+# NekoMailVerify
+
+Typecho 1.3.0 / PDO SQLite 的 NekoEcho 评论邮箱准入插件。首次合法评论触发确认邮件，邮件里的确认只授权原申请浏览器。用户回到原评论页手动再次发送，继续沿用 Typecho 的回复关系、审核和通知。
+
+## 安装与配置
+
+1. 备份 Typecho SQLite 数据库以及网站配置。保持现有评论、主题 CommentGuard、评论清洗和审核。
+2. 使用已经通过 M1 的 NekoEcho `assets/js/common.js` 版本。该版本在取 Guard 前锁定同一表单的提交，并给现有 `NekoEcho:` 返回提示独占 10 秒。插件 ZIP 只包含插件目录。主题变更和证据见 [兼容报告](docs/THEME_COMPATIBILITY.md)。
+3. 将 ZIP 解压到 `usr/plugins`，确保路径是 `usr/plugins/NekoMailVerify/Plugin.php`。PHP 需要 PDO SQLite、OpenSSL，在线更新需要 curl。Unicode 域名需要 intl；默认测试环境未装 intl。
+4. 使用固定的 Typecho HTTPS 站点 URL，从该地址访问。启用插件，在插件设置配置 SMTP 主机、账户、发件地址和端口。587 选择 STARTTLS，465 选择隐式 TLS。服务器需使用有效的、主机名匹配的证书。在后台维护页保存密码，或以站点私密配置定义 `NMV_SMTP_PASSWORD`。密码字段不会回显。先向自己的管理员邮箱发测试邮件。
+5. 在隔离站确认真实邮件、重试、审核及通知均正常后，由负责人决定是否在正式站启用。现有 EmailVerifyer 若继续运行，其 Hunter 请求可独立发生；其停用或迁移由站点负责人决定。
+
+正式配置只信任 PHP 接收到的 HTTPS 状态、固定站点地址和 `REMOTE_ADDR`。当前版本不解析客户端转发头。反代部署需在可信代理层执行正确的客户端地址恢复，并由 Web 服务器设置受信的 HTTPS 状态。不要将测试用 `NMV_ISOLATED_HTTP` 配入正式站。
+
+## 配额与浏览器行为
+
+默认单邮箱、单公网 IP/IPv6 /64 各一封，单站二十封，均为滚动 24 小时。SMTP 失败也占用额度。确认链接默认有效 48 小时，待确认链接仍有效时不会自动重发。共享公网 IP 可能导致合格用户碰到限制。用掉全站发送额度不会阻断已有授权及已发行链接。
+
+仅在本人刚在本站申请验证时确认。误确认可能授予他人浏览器用自己的邮箱评论的权利。打开邮件链接或扫描 GET 不会认证，必须主动点确认。浏览器需支持确认页的局部脚本，令牌保留在 URL fragment 并从地址栏清除。清除申请浏览器 Cookie 后需要重新申请。站点基于 Cookie 识别授权，复制 Cookie 等同泄漏凭证。
+
+服务端默认滑动 3650 天，满足条件的 PHP 访问最短每 7 天延长一次。浏览器往往有更短的物理 Cookie 生命周期；缓存或 CDN 未到达 PHP 的访问不会触发续期。插件不会新增普通评论的前端请求。首次同步 SMTP 可能占用 worker 数秒，测试结果见 [性能报告](docs/PERFORMANCE_REPORT.md)。邮箱验证不保证消息最终进收件箱。
+
+## 管理与故障排查
+
+后台可按邮箱封禁、解除封禁、撤销单个或全部授权、搜索以及查看状态、名单、配额和日志。解封后需重新验证。自定义白名单只豁免内置临时邮箱名单。名单自带离线快照，可从固定来源人工更新。日志按类别和保留期滚动清理，发送额度独立保留最长窗口。查看 SMTP 错误简码时，同时检查 DNS、端口、TLS 信任路径和服务端账户设置。测试邮件具备单独额度。
+
+若普通 AJAX 评论一直无法申请，核对固定 HTTPS URL、NekoEcho CommentGuard 是否启用、Typecho PDO SQLite 和插件顺序。准入回调必须在实际邮件写入字段的其它评论过滤器之后。仅在修改额外评论 Hook 时重新运行门禁。插件不会为未知主题承诺兼容。
+
+## 升级、停用和卸载
+
+停用会停止准入、续期、确认路由和管理入口，并保留插件数据与当前设置。升级前先备份 SQLite 和插件数据目录，停用旧版本，再覆盖插件文件、启用并复测。旧数据库仍有历史评论，邮箱权限属于插件数据。回滚时先停用，恢复已备份的数据库和与之匹配的插件文件。
+
+明确决定清空插件数据时，先停用并备份，再运行 `php usr/plugins/NekoMailVerify/bin/uninstall.php --confirm=DROP-NEKOMAILVERIFY-DATA`，随后删除插件目录。脚本仅清除当前 Typecho 表前缀下的 NekoMailVerify 表。
+
+PHPMailer 按 LGPL 2.1 提供，原始版本和哈希见 <vendor/PHPMailer/SOURCE.md>。域名快照按 CC0 1.0 分发，出处见 <data/DOMAIN_SOURCE.md>。

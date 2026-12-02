@@ -1,5 +1,8 @@
 """Loopback-only SMTP sink. Retains only envelope counts for .test addresses."""
 import socketserver
+import ssl
+import sys
+import time
 from pathlib import Path
 
 OUT = Path(__file__).parent / ".runtime" / "smtp.log"
@@ -25,6 +28,8 @@ class Sink(socketserver.StreamRequestHandler):
                     with tempfile.NamedTemporaryFile(dir=OUT.parent, prefix="fixture-mail-", suffix=".eml", delete=False) as eml:
                         eml.write(message)
                 data = False
+                if recipient.startswith(b"slow-"):
+                    time.sleep(17)
                 reply = b"250 accepted"
             elif command.startswith((b"EHLO ", b"HELO ")):
                 reply = b"250-localhost\r\n250 AUTH PLAIN"
@@ -54,5 +59,14 @@ class Server(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
 
 
-with Server(("127.0.0.1", 18663), Sink) as server:
+class TlsServer(Server):
+    def get_request(self):
+        connection, peer = super().get_request()
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.load_cert_chain(OUT.parent / "tls-test.crt", OUT.parent / "tls-test.key")
+        return tls.wrap_socket(connection, server_side=True), peer
+
+
+tls_enabled = "--tls" in sys.argv
+with (TlsServer if tls_enabled else Server)(("127.0.0.1", 18666 if tls_enabled else 18663), Sink) as server:
     server.serve_forever()

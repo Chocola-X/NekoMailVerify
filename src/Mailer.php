@@ -36,7 +36,8 @@ final class Mailer
             $mail->SMTPAuth = true;
             $mail->Username = $options['smtpUser'];
             $mail->Password = $password;
-            $fixture = Browser::isLoopbackFixture() && in_array($host, ['127.0.0.1', '::1'], true);
+            $fixture = Browser::isLoopbackFixture() && PHP_SAPI === 'cli-server'
+                && in_array($host, ['127.0.0.1', '::1'], true);
             $mail->SMTPAutoTLS = false;
             $mail->SMTPSecure = $fixture ? '' : $options['smtpSecurity'];
             $mail->CharSet = 'UTF-8';

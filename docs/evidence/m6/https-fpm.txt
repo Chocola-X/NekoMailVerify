@@ -1,0 +1,10 @@
+Nginx HTTPS and PHP-FPM set Secure host-only cookie on original 403; independently verified implicit TLS SMTP connection
+HTTPS end-to-end confirmation authorized original secure browser only
+accepted conn:        17
+listen queue:         0
+listen queue len:     4096
+idle processes:       3
+active processes:     1
+total processes:      4
+max active processes: 1
+max children reached: 0
