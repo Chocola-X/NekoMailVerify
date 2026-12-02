@@ -1,0 +1,82 @@
+{
+  "mode": "keyboard",
+  "initial": [
+    {
+      "requestId": "D5437D2B7F608A34D819B3CF2993BB7C",
+      "method": "GET",
+      "path": "/archives/1/",
+      "guard": false,
+      "type": "Document",
+      "status": 200,
+      "ttfbMs": 72.276
+    }
+  ],
+  "before": {
+    "author": "Fixture Guest",
+    "mail": "Guest@Example.test",
+    "url": "https://example.test/",
+    "text": "Fixture browser comment <script>fixture-marker</script>",
+    "parent": "1"
+  },
+  "after": {
+    "author": "Fixture Guest",
+    "mail": "Guest@Example.test",
+    "url": "https://example.test/",
+    "text": "Fixture browser comment <script>fixture-marker</script>",
+    "parent": "1"
+  },
+  "ui": {
+    "dialogue": "门禁实验：模拟验证邮件提示，请确认后再试。",
+    "buttonDisabled": false,
+    "location": "/archives/1/"
+  },
+  "cookies": [
+    {
+      "name": "nmv_fixture",
+      "path": "/",
+      "httpOnly": true,
+      "secure": false,
+      "sameSite": "Lax"
+    }
+  ],
+  "dialogueTrace": [
+    {
+      "ms": 1274,
+      "message": "写好了就点击发送吧，主人会看到的喵～",
+      "rendered": "写",
+      "lastRendered": "写"
+    },
+    {
+      "ms": 1283,
+      "message": "评论正在提交喵，请稍等一下～",
+      "rendered": "评",
+      "lastRendered": "评"
+    },
+    {
+      "ms": 1301,
+      "message": "门禁实验：模拟验证邮件提示，请确认后再试。",
+      "rendered": "门禁实验：模拟验证邮件提示，请确认后再试。"
+    }
+  ],
+  "requests": [
+    {
+      "requestId": "44542.804",
+      "method": "GET",
+      "path": "/archives/1/comment",
+      "guard": true,
+      "type": "Fetch",
+      "status": 200,
+      "ttfbMs": 7.682
+    },
+    {
+      "requestId": "44542.805",
+      "method": "POST",
+      "path": "/archives/1/comment",
+      "guard": false,
+      "type": "Fetch",
+      "status": 403,
+      "ttfbMs": 12.99,
+      "error": "NekoEcho:门禁实验：模拟验证邮件提示，请确认后再试。"
+    }
+  ]
+}

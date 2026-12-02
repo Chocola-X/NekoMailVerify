@@ -1,8 +1,10 @@
 # NekoEcho 评论交互修改审核
 
-**BLOCKED — OWNER APPROVAL REQUIRED**
+**历史门禁：BLOCKED — OWNER APPROVAL REQUIRED**
 
-M1 在原样复制的 NekoEcho 和 Typecho 上失败。需要负责人批准限定在 NekoEcho `assets/js/common.js` 的通用评论交互修复，之后重跑 M1。该文件尚未修改。
+2026-12-02，负责人已批准单文件修复，并明确现有 `NekoEcho:` 接口统一独占 10 秒。实际行为和复测证据见 [兼容报告](THEME_COMPATIBILITY.md#负责人批准后的复测)。
+
+M1 在原样复制的 NekoEcho 和 Typecho 上失败。需要负责人批准限定在 NekoEcho `assets/js/common.js` 的通用评论交互修复，之后重跑 M1。本段记录修改前的情况。
 
 ## 复现及原因
 

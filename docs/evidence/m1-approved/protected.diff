@@ -1,0 +1,11 @@
+--- tests/.runtime/protected.sha256	2026-12-02 10:08:47.177416156 +0800
++++ tests/.runtime/protected-approved.sha256	2026-12-02 10:38:08.357394087 +0800
+@@ -462,7 +462,7 @@
+ 994fddf600e658c06fedd7c1780845516abdf5a3a321d91cb3a7c8a4a837814c  usr/themes/NekoEcho/assets/images/virus_background.webp
+ 0e4d2711e15a9a9addcd0599543f8a5d952abffabfc6c3ba1c94ee51d8557dc7  usr/themes/NekoEcho/assets/js/FreeMoteDriver.js
+ 653d23340e19b3d30123013af7be705665f7ebd7f302dcbc6c9e61d07b111e39  usr/themes/NekoEcho/assets/js/RunEmotePlayer.js
+-1fa037a1d589e9a9b564adf5783f1199dc20e3ddd494281d9785cc3ec086eba1  usr/themes/NekoEcho/assets/js/common.js
++5578b5c3784fd3fb681d8504ee030cd829104cf2e9466ced3e25af6060df7462  usr/themes/NekoEcho/assets/js/common.js
+ 214c7267d0831be223338cde99358fedeb68b9ec46bd8fad7487630b18e8470c  usr/themes/NekoEcho/assets/js/config/azuki-config.js
+ 7b66854dbbdeb97f397456595f5a744c66c4c7633e8b01355e2ff4b084ebb260  usr/themes/NekoEcho/assets/js/config/chocola-config.js
+ b676b918ea6adf2def48e64e23c0d83bfab8ed821e585ad3ae44696e8f92e619  usr/themes/NekoEcho/assets/js/config/cinnamon-config.js

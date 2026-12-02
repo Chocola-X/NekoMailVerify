@@ -1,0 +1,9 @@
+ordinary-form HTTP 403, admission entries +0, SMTP +0
+missing-guard HTTP 403, admission entries +0, SMTP +0
+invalid-guard HTTP 403, admission entries +0, SMTP +0
+expired-guard HTTP 403, admission entries +0, SMTP +0
+wrong-parent HTTP 500, admission entries +0, SMTP +0
+missing-text HTTP 500, admission entries +0, SMTP +0
+invalid-mail HTTP 500, admission entries +0, SMTP +0
+honeypot HTTP 403, admission entries +0, SMTP +0
+Comment rows +0

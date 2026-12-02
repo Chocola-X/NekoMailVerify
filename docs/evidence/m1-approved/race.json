@@ -1,0 +1,88 @@
+{
+  "mode": "race",
+  "initial": [
+    {
+      "requestId": "C2B10AFE829D5CE990B0215E2BFD329F",
+      "method": "GET",
+      "path": "/archives/1/",
+      "guard": false,
+      "type": "Document",
+      "status": 200,
+      "ttfbMs": 63.156
+    }
+  ],
+  "before": {
+    "author": "Fixture Guest",
+    "mail": "Guest@Example.test",
+    "url": "https://example.test/",
+    "text": "Fixture browser comment <script>fixture-marker</script>",
+    "parent": "1"
+  },
+  "after": {
+    "author": "Fixture Guest",
+    "mail": "Guest@Example.test",
+    "url": "https://example.test/",
+    "text": "Fixture browser comment <script>fixture-marker</script>",
+    "parent": "1"
+  },
+  "ui": {
+    "dialogue": "门禁实验：模拟验证邮件提示，请确认后再试。",
+    "buttonDisabled": false,
+    "location": "/archives/1/"
+  },
+  "cookies": [
+    {
+      "name": "nmv_fixture",
+      "path": "/",
+      "httpOnly": true,
+      "secure": false,
+      "sameSite": "Lax"
+    }
+  ],
+  "dialogueTrace": [
+    {
+      "ms": 1290,
+      "message": "写好了就点击发送吧，主人会看到的喵～",
+      "rendered": "写好了就",
+      "lastRendered": "写好了就"
+    },
+    {
+      "ms": 1394,
+      "message": "写好了吗？发送按钮在下面哦～",
+      "rendered": "写好了吗？发送按钮在下面哦～",
+      "lastRendered": "写好了吗？发送按钮在下面哦～"
+    },
+    {
+      "ms": 1763,
+      "message": "评论正在提交喵，请稍等一下～",
+      "rendered": "评论正在提交喵，请稍等一下～",
+      "lastRendered": "评论正在提交喵，请稍等一下～"
+    },
+    {
+      "ms": 2223,
+      "message": "门禁实验：模拟验证邮件提示，请确认后再试。",
+      "rendered": "门禁实验：模拟验证邮件提示，请确认后再试。"
+    }
+  ],
+  "requests": [
+    {
+      "requestId": "44542.536",
+      "method": "GET",
+      "path": "/archives/1/comment",
+      "guard": true,
+      "type": "Fetch",
+      "status": 200,
+      "ttfbMs": 451.899
+    },
+    {
+      "requestId": "44542.537",
+      "method": "POST",
+      "path": "/archives/1/comment",
+      "guard": false,
+      "type": "Fetch",
+      "status": 403,
+      "ttfbMs": 451.523,
+      "error": "NekoEcho:门禁实验：模拟验证邮件提示，请确认后再试。"
+    }
+  ]
+}
