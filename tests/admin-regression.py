@@ -22,9 +22,9 @@ with db:
 for n, count in [(1, 30), (2, 5), (3, 0)]:
     code, page, _ = call(panel + f"&tab=emails&q={fixture_id}&page={n}", admin)
     assert code == 200
-    assert len(re.findall(r'<td>' + fixture_id + r'-[0-9]+@example\.test</td>', page)) == count
+    assert len(re.findall(r'<td[^>]*data-label="邮箱"[^>]*><span>' + fixture_id + r'-[0-9]+@example\.test</span></td>', page)) == count
 code, page, _ = call(panel + f"&tab=emails&q={fixture_id}&state=banned", admin)
-assert code == 200 and len(re.findall(r'<td>' + fixture_id + r'-[0-9]+@example\.test</td>', page)) == 16
+assert code == 200 and len(re.findall(r'<td[^>]*data-label="邮箱"[^>]*><span>' + fixture_id + r'-[0-9]+@example\.test</span></td>', page)) == 16
 assert "没有符合条件" in call(panel + "&tab=emails&q=%27%20OR%201%3D1%20--", admin)[1]
 print("Dashboard pagination 30/5/0, 16 filtered bans; SQL-like search did not escape its filter")
 

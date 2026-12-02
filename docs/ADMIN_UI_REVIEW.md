@@ -1,0 +1,15 @@
+# 0.9.1-preview 控制台界面复测
+
+使用 Typecho 1.3.0 隔离实例、Chromium、1280 px 桌面与 390 px 移动视口。截图使用测试账号和 example.test 数据。
+
+Typecho 的原生容器使用 flex，直接放入的标题、标签、筛选器和正文会并排。现在插件看板在原生外框内使用纵向结构。窄屏表格以带字段名称的记录卡显示，桌面继续使用表格。邮箱行只保留一个可展开的操作区，操作仍须明确确认。设置由 Typecho 原生表单渲染并按 SMTP、额度、续期、日志和域名分组。后台使用 Typecho 原生提示组件。
+
+- [桌面截图总览](evidence/ui/contact-1280.png)
+- [移动截图总览](evidence/ui/contact-390.png)
+- [完整插件设置](evidence/ui/1280-settings.png) · [手机设置](evidence/ui/390-settings.png)
+- [手机邮箱操作](evidence/ui/390-emails-actions.png) · [手机撤销授权](evidence/ui/390-grants-actions.png)
+- [封禁提交后的实际状态](evidence/ui/390-confirmed-action.png) · [插件作者字段](evidence/ui/1280-plugins.png)
+
+逐页覆盖总览、邮箱正常/封禁/空状态、浏览器授权、域名查询、SMTP 错误日志、维护、基础设置、确认页和插件清单。各页截图时检测页面无横向溢出。浏览器实际登记备注和封禁测试邮箱，验证了原生操作反馈与筛选结果。原后台 HTTP 回归脚本验证分页、CSRF、输入边界和通知兼容。
+
+重现时先准备隔离站并启用插件，再以该副本内已有有效授权的测试邮箱运行 `node tests/admin-shot.mjs <测试邮箱> after`。原始数据见 [视口记录](evidence/ui/viewport-checks.json) 和 [HTTP 回归](evidence/ui/regression.txt)。

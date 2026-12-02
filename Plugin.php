@@ -16,6 +16,7 @@ use Typecho\Widget\Helper\Form;
 use Typecho\Widget\Helper\Form\Element\Textarea;
 use Typecho\Widget\Helper\Form\Element\Select;
 use Typecho\Widget\Helper\Form\Element\Text;
+use Typecho\Widget\Helper\Layout;
 use Utils\Helper;
 use Widget\Feedback;
 use Widget\Options;
@@ -30,8 +31,9 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
  * 评论浏览器邮箱验证
  *
  * @package NekoMailVerify
- * @author NekoMailVerify contributors
- * @version 0.9.0-preview
+ * @author GTX690战术核显卡导弹
+ * @link https://www.nekopara.uk
+ * @version 0.9.1-preview
  * @dependence 1.3.0
  */
 final class Plugin implements PluginInterface
@@ -77,13 +79,28 @@ final class Plugin implements PluginInterface
     public static function config(Form $form)
     {
         require_once __DIR__ . '/src/Settings.php';
-        foreach (Settings::numbers() as $key => [$default, $min, $max, $label]) {
-            $form->addInput(new Text($key, null, (string) $default, $label, "{$min}–{$max}"));
-        }
+        $heading = static function (string $title) use ($form): void {
+            $form->addItem((new Layout('h3'))->html($title));
+        };
+        $heading('SMTP');
         foreach (Settings::STRINGS as $key => [$default, $label]) {
             $form->addInput(new Text($key, null, $default, $label));
         }
         $form->addInput(new Select('smtpSecurity', ['tls' => 'STARTTLS', 'ssl' => '隐式 TLS'], 'tls', 'SMTP 加密'));
+        $numbers = Settings::numbers();
+        foreach (['smtpPort', 'smtpTimeout'] as $key) {
+            [$default, $min, $max, $label] = $numbers[$key];
+            $form->addInput(new Text($key, null, (string) $default, $label, "{$min}–{$max}"));
+            unset($numbers[$key]);
+        }
+        $sections = ['emailCount' => '发送额度', 'tokenHours' => '确认与续期', 'logCount_send' => '日志保留'];
+        foreach ($numbers as $key => [$default, $min, $max, $label]) {
+            if (isset($sections[$key])) {
+                $heading($sections[$key]);
+            }
+            $form->addInput(new Text($key, null, (string) $default, $label, "{$min}–{$max}"));
+        }
+        $heading('域名策略');
         $form->addInput(new Textarea('blockedDomains', null, '', '域名黑名单', '用换行分隔域名。包含指定域名的子域名。'));
         $form->addInput(new Textarea('allowedDomains', null, '', '域名白名单', '用换行分隔域名。仅豁免内置临时邮箱名单。'));
     }
