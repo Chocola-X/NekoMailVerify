@@ -1,1 +1,6 @@
 /tests/.runtime/
+/data/disposable-updated.php
+/data/disposable-update.lock
+/data/.domains-*
+/dist/
+/tests/__pycache__/

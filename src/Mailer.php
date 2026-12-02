@@ -17,7 +17,7 @@ final class Mailer
 {
     public const WARNING = '仅在您本人刚刚于本站申请验证时确认。确认将授予发起申请的浏览器长期使用此邮箱发表评论的权限；若非本人申请，请勿点击或确认，否则他人可能冒用您的邮箱。';
 
-    public static function send(Settings $settings, string $password, string $email, string $url): string
+    public static function send(Settings $settings, string $password, string $email, ?string $url): string
     {
         $options = $settings->values;
         $host = $options['smtpHost'];
@@ -48,9 +48,14 @@ final class Mailer
             $ttl = $options['tokenHours'];
             $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $instructions = "在 {$ttl} 小时内确认。确认后回到发起申请的浏览器，再次手动发送评论。若已清除该浏览器的 Cookie，请重新申请。";
-            $mail->Body = '<p><strong>' . $escape(self::WARNING) . '</strong></p><p><a href="' . $escape($url)
+            $mail->Body = '<p><strong>' . $escape(self::WARNING) . '</strong></p><p><a href="' . $escape($url ?? '')
                 . '">打开邮箱确认页</a></p><p>' . $escape($instructions) . '</p>';
             $mail->AltBody = self::WARNING . "\n\n" . $url . "\n\n" . $instructions;
+            if ($url === null) {
+                $mail->Subject = 'NekoMailVerify SMTP 测试';
+                $mail->Body = '<p>这是一封由管理员申请的 SMTP 测试邮件。</p>';
+                $mail->AltBody = '这是一封由管理员申请的 SMTP 测试邮件。';
+            }
             $mail->send();
             return 'sent';
         } catch (Throwable) {

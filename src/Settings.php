@@ -30,6 +30,24 @@ final class Settings
         'fromName' => ['评论邮箱验证', '发件人名称'],
     ];
 
+    public const LOGS = [
+        'send' => [5000, 90, '邮件发送'],
+        'confirmed' => [5000, 90, '验证成功'],
+        'blocked' => [2000, 7, '申请拦截采样'],
+        'smtp' => [1000, 30, 'SMTP 错误'],
+        'admin' => [2000, 180, '管理员操作'],
+    ];
+
+    public static function numbers(): array
+    {
+        $result = self::NUMBERS;
+        foreach (self::LOGS as $key => [$count, $days, $label]) {
+            $result['logCount_' . $key] = [$count, 1, 10000, $label . '保留条数'];
+            $result['logDays_' . $key] = [$days, 1, 365, $label . '保留天数'];
+        }
+        return $result;
+    }
+
     public readonly array $values;
     public readonly array $blocked;
     public readonly array $allowed;
@@ -37,7 +55,7 @@ final class Settings
     public function __construct(array $settings)
     {
         $values = [];
-        foreach (self::NUMBERS as $key => [$default, $min, $max]) {
+        foreach (self::numbers() as $key => [$default, $min, $max]) {
             $raw = $settings[$key] ?? $default;
             $value = is_scalar($raw) && !is_bool($raw)
                 ? filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => $min, 'max_range' => $max]]) : false;

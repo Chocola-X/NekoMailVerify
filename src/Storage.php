@@ -46,10 +46,10 @@ final class Storage
         $this->write(function (): void {
             $this->sql('CREATE TABLE IF NOT EXISTS {meta} (name TEXT PRIMARY KEY, value INTEGER NOT NULL)');
             $version = (int) $this->sql("SELECT value FROM {meta} WHERE name = 'schema'")->fetchColumn();
-            if ($version === 2) {
+            if ($version === 4) {
                 return;
             }
-            if ($version !== 0 && $version !== 1) {
+            if (!in_array($version, [0, 1, 2, 3], true)) {
                 throw new RuntimeException('Unsupported schema version');
             }
 
@@ -91,15 +91,30 @@ final class Storage
                 )');
                 $this->sql('CREATE INDEX {challenges_email_browser} ON {challenges} (email_id, browser_hash, expires_at)');
             }
-            $this->sql('CREATE TABLE {send_events} (
-                id INTEGER PRIMARY KEY, email TEXT COLLATE BINARY NOT NULL,
-                network TEXT COLLATE BINARY NOT NULL, created_at INTEGER NOT NULL,
-                email_reset INTEGER NOT NULL DEFAULT 0, network_reset INTEGER NOT NULL DEFAULT 0
-            )');
-            $this->sql('CREATE INDEX {send_time} ON {send_events} (created_at)');
-            $this->sql('CREATE INDEX {send_email_time} ON {send_events} (email, created_at)');
-            $this->sql('CREATE INDEX {send_network_time} ON {send_events} (network, created_at)');
-            $this->sql("REPLACE INTO {meta} (name, value) VALUES ('schema', 2)");
+            if ($version < 2) {
+                $this->sql('CREATE TABLE {send_events} (
+                    id INTEGER PRIMARY KEY, email TEXT COLLATE BINARY NOT NULL,
+                    network TEXT COLLATE BINARY NOT NULL, created_at INTEGER NOT NULL,
+                    email_reset INTEGER NOT NULL DEFAULT 0, network_reset INTEGER NOT NULL DEFAULT 0
+                )');
+                $this->sql('CREATE INDEX {send_time} ON {send_events} (created_at)');
+                $this->sql('CREATE INDEX {send_email_time} ON {send_events} (email, created_at)');
+                $this->sql('CREATE INDEX {send_network_time} ON {send_events} (network, created_at)');
+            }
+            if ($version < 3) {
+                $this->sql('CREATE TABLE {secrets} (name TEXT PRIMARY KEY, value TEXT NOT NULL)');
+                $this->sql('CREATE TABLE {logs} (
+                    id INTEGER PRIMARY KEY, category TEXT NOT NULL, event TEXT NOT NULL,
+                    created_at INTEGER NOT NULL, subject TEXT NOT NULL
+                )');
+                $this->sql('CREATE INDEX {logs_category_time} ON {logs} (category, created_at, id)');
+                $this->sql('CREATE INDEX {challenges_expiry} ON {challenges} (expires_at)');
+                $this->sql('CREATE INDEX {grants_expiry} ON {browser_grants} (expires_at)');
+                $this->sql('CREATE INDEX {browsers_expiry} ON {browsers} (expires_at)');
+                $this->sql('CREATE INDEX {challenges_browser} ON {challenges} (browser_hash, expires_at)');
+            }
+            $this->sql('ALTER TABLE {emails} ADD COLUMN registered INTEGER NOT NULL DEFAULT 0');
+            $this->sql("REPLACE INTO {meta} (name, value) VALUES ('schema', 4)");
         });
     }
 
@@ -219,16 +234,16 @@ final class Storage
         $this->sql("UPDATE {challenges} SET state = ? WHERE id = ? AND state = 'sending'", [$state, $id]);
     }
 
-    public function confirm(string $tokenHash, Settings $settings): bool
+    public function confirm(string $tokenHash, Settings $settings): ?string
     {
-        return $this->write(function () use ($tokenHash, $settings): bool {
+        return $this->write(function () use ($tokenHash, $settings): ?string {
             $now = time();
             $row = $this->sql("SELECT c.id,c.email_id,c.browser_hash,e.email FROM {challenges} c
                 JOIN {emails} e ON e.id = c.email_id JOIN {browsers} b ON b.hash = c.browser_hash
                 WHERE c.token_hash = ? AND c.expires_at > ? AND b.expires_at > ? AND e.banned = 0
                 AND c.state IN ('sending','sent','unknown')", [$tokenHash, $now, $now])->fetch();
             if (!$row || !$settings->allows($row['email'])) {
-                return false;
+                return null;
             }
             $expires = $now + $settings->values['grantDays'] * 86400;
             $this->sql("UPDATE {challenges} SET state = 'confirmed' WHERE id = ?", [$row['id']]);
@@ -241,7 +256,7 @@ final class Storage
                 VALUES (?,?,?,?,?,NULL) ON CONFLICT(email_id,browser_hash) DO UPDATE SET
                 granted_at=excluded.granted_at, renewed_at=excluded.renewed_at, expires_at=excluded.expires_at, revoked_at=NULL',
                 [$row['email_id'], $row['browser_hash'], $now, $now, $expires]);
-            return true;
+            return $row['email'];
         });
     }
 
@@ -275,6 +290,158 @@ final class Storage
 
             return $maxExpiry;
         });
+    }
+
+    public function secret(): string
+    {
+        if (defined('NMV_SMTP_PASSWORD')) {
+            return (string) NMV_SMTP_PASSWORD;
+        }
+        return (string) $this->sql("SELECT value FROM {secrets} WHERE name='smtp'")->fetchColumn();
+    }
+
+    public function setSecret(string $secret): void
+    {
+        $this->sql("REPLACE INTO {secrets} (name,value) VALUES ('smtp',?)", [$secret]);
+    }
+
+    public function log(string $category, string $event, string $subject, Settings $settings): void
+    {
+        if ($category === 'blocked' && (int) $this->sql("SELECT value FROM {meta} WHERE name='sample_blocked'")->fetchColumn() > time() - 60) {
+            return;
+        }
+        $this->write(function () use ($category, $event, $subject, $settings): void {
+            $now = time();
+            if ($category === 'blocked' && !$this->stamp('sample_blocked', $now, 60)) {
+                return;
+            }
+            $this->appendLog($category, $event, $subject, $settings, $now);
+        });
+    }
+
+    private function appendLog(string $category, string $event, string $subject, Settings $settings, int $now): void
+    {
+        $limit = $settings->values['logCount_' . $category];
+        $cutoff = $now - 86400 * $settings->values['logDays_' . $category];
+        $this->pruneLog($category, $cutoff, $limit - 1);
+        if ($this->sql('SELECT count(*) FROM {logs} WHERE category=?', [$category])->fetchColumn() < $limit) {
+            $this->sql('INSERT INTO {logs} (category,event,created_at,subject) VALUES (?,?,?,?)',
+                [$category, $event, $now, $subject]);
+        }
+    }
+
+    private function pruneLog(string $category, int $cutoff, int $keep): void
+    {
+        $this->sql('DELETE FROM {logs} WHERE id IN (SELECT id FROM {logs}
+            WHERE category=? AND created_at<=? ORDER BY created_at,id LIMIT 200)', [$category, $cutoff]);
+        $this->sql('DELETE FROM {logs} WHERE id IN (SELECT id FROM {logs}
+            WHERE category=? ORDER BY created_at DESC,id DESC LIMIT 200 OFFSET ' . max(0, $keep) . ')', [$category]);
+    }
+
+    public function cleanup(Settings $settings, bool $manual = false): void
+    {
+        $now = time();
+        if (!$manual && (int) $this->sql("SELECT value FROM {meta} WHERE name='cleanup'")->fetchColumn() > $now - 3600) {
+            return;
+        }
+        $this->write(function () use ($settings, $manual, $now): void {
+            if (!$this->stamp('cleanup', $now, 3600) && !$manual) {
+                return;
+            }
+            foreach (Settings::LOGS as $key => $_) {
+                $this->pruneLog($key, $now - 86400 * $settings->values['logDays_' . $key], $settings->values['logCount_' . $key]);
+            }
+            $this->sql('DELETE FROM {send_events} WHERE id IN (SELECT id FROM {send_events}
+                WHERE created_at <= ? ORDER BY created_at LIMIT 500)', [$now - 720 * 3600]);
+            $this->sql('DELETE FROM {challenges} WHERE id IN (SELECT id FROM {challenges}
+                WHERE expires_at <= ? ORDER BY expires_at LIMIT 300)', [$now - 86400]);
+            $this->sql('DELETE FROM {browser_grants} WHERE id IN (SELECT id FROM {browser_grants}
+                WHERE expires_at <= ? ORDER BY expires_at LIMIT 300)', [$now]);
+            $this->sql('DELETE FROM {browsers} WHERE hash IN (SELECT b.hash FROM {browsers} b WHERE b.expires_at <= ?
+                AND NOT EXISTS(SELECT 1 FROM {browser_grants} g WHERE g.browser_hash=b.hash)
+                AND NOT EXISTS(SELECT 1 FROM {challenges} c WHERE c.browser_hash=b.hash)
+                ORDER BY b.expires_at LIMIT 300)', [$now]);
+            $this->sql("DELETE FROM {emails} WHERE id IN (SELECT e.id FROM {emails} e
+                WHERE e.banned=0 AND e.first_verified_at IS NULL AND e.registered=0 AND e.note=''
+                AND NOT EXISTS(SELECT 1 FROM {browser_grants} g WHERE g.email_id=e.id)
+                AND NOT EXISTS(SELECT 1 FROM {challenges} c WHERE c.email_id=e.id) LIMIT 300)");
+        });
+    }
+
+    public function testSlot(): bool
+    {
+        return $this->write(fn (): bool => $this->stamp('test_mail', time(), 3600));
+    }
+
+    private function stamp(string $name, int $now, int $interval): bool
+    {
+        return $this->sql('INSERT INTO {meta} (name,value) VALUES (?,?) ON CONFLICT(name)
+            DO UPDATE SET value=excluded.value WHERE value <= ?', [$name, $now, $now - $interval])->rowCount() === 1;
+    }
+
+    public function resetRate(string $emailOrNetwork, bool $network, string $subject, Settings $settings): void
+    {
+        $this->write(function () use ($emailOrNetwork, $network, $subject, $settings): void {
+            $field = $network ? 'network' : 'email';
+            $now = time();
+            $this->sql("UPDATE {send_events} SET {$field}_reset=1 WHERE $field=? AND created_at>?",
+                [$emailOrNetwork, $now - 720 * 3600]);
+            $this->appendLog('admin', 'reset_' . $field, $subject, $settings, $now);
+        });
+    }
+
+    public function note(string $email, string $text): void
+    {
+        $this->sql('INSERT INTO {emails} (email,note,registered) VALUES (?,?,1) ON CONFLICT(email) DO UPDATE SET note=excluded.note,registered=1',
+            [$email, $text]);
+    }
+
+    public function overview(Settings $settings): array
+    {
+        $now = time();
+        $active = $this->sql('SELECT count(*) FROM {browser_grants} g JOIN {browsers} b ON b.hash=g.browser_hash
+            JOIN {emails} e ON e.id=g.email_id WHERE g.expires_at>? AND b.expires_at>? AND g.revoked_at IS NULL AND e.banned=0',
+            [$now, $now])->fetchColumn();
+        $values = [
+            '曾验证邮箱' => $this->sql('SELECT count(*) FROM {emails} WHERE first_verified_at IS NOT NULL')->fetchColumn(),
+            '授权记录（已排除撤销、过期与邮箱封禁，未检查域名）' => $active,
+            '封禁邮箱' => $this->sql('SELECT count(*) FROM {emails} WHERE banned=1')->fetchColumn(),
+            '待确认挑战' => $this->sql("SELECT count(*) FROM {challenges} WHERE expires_at>?
+                AND state IN ('reserved','sending','sent','unknown')", [$now])->fetchColumn(),
+            '24 小时发送预留' => $this->sql('SELECT count(*) FROM {send_events} WHERE created_at>?', [$now - 86400])->fetchColumn(),
+        ];
+        $used = (int) $this->sql('SELECT count(*) FROM {send_events} WHERE created_at>?',
+            [$now - $settings->values['siteHours'] * 3600])->fetchColumn();
+        $values['全站额度已用 / 剩余'] = $used . ' / ' . max(0, $settings->values['siteCount'] - $used);
+        foreach ($this->sql("SELECT event,count(*) AS total FROM {logs} WHERE category='send' AND created_at>?
+            GROUP BY event", [$now - 86400]) as $row) {
+            $values['24 小时 SMTP 日志 · ' . $row['event']] = $row['total'];
+        }
+        $values['24 小时拦截样本'] = $this->sql("SELECT count(*) FROM {logs} WHERE category='blocked' AND created_at>?",
+            [$now - 86400])->fetchColumn();
+        return $values;
+    }
+
+    public function listRows(string $kind, string $search, string $filter, int $page): array
+    {
+        $offset = max(0, min(1000, $page - 1)) * 30;
+        $search = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search) . '%';
+        if ($kind === 'logs') {
+            return $this->sql("SELECT category,event,created_at,subject FROM {logs}
+                WHERE (?='' OR category=?) AND subject LIKE ? ESCAPE '!'
+                ORDER BY id DESC LIMIT 31 OFFSET $offset", [$filter, $filter, $search])->fetchAll();
+        }
+        if ($kind === 'grants') {
+            return $this->sql('SELECT g.id,g.granted_at,g.renewed_at,g.expires_at,g.revoked_at FROM {browser_grants} g
+                JOIN {emails} e ON e.id=g.email_id WHERE e.email=?
+                ORDER BY g.id DESC LIMIT 31 OFFSET ' . $offset, [$filter])->fetchAll();
+        }
+        return $this->sql("SELECT e.email,e.note,e.first_verified_at,e.last_verified_at,e.banned,
+            (SELECT count(*) FROM {browser_grants} g WHERE g.email_id=e.id AND g.revoked_at IS NULL AND g.expires_at>?) AS grants
+            FROM {emails} e WHERE e.email LIKE ? ESCAPE '!' AND (
+                ?='' OR (?='banned' AND e.banned=1) OR (?='verified' AND e.banned=0 AND e.first_verified_at IS NOT NULL)
+                OR (?='unknown' AND e.banned=0 AND e.first_verified_at IS NULL))
+            ORDER BY e.id DESC LIMIT 31 OFFSET $offset", [time(), $search, $filter, $filter, $filter, $filter])->fetchAll();
     }
 
     private function revokeBindings(int $emailId, int $now, ?string $browserHash = null): void

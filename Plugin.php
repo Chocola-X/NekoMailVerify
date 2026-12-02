@@ -30,7 +30,7 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
  *
  * @package NekoMailVerify
  * @author NekoMailVerify contributors
- * @version 0.3.0-dev
+ * @version 0.5.0-dev
  * @dependence 1.3.0
  */
 final class Plugin implements PluginInterface
@@ -70,7 +70,7 @@ final class Plugin implements PluginInterface
     public static function config(Form $form)
     {
         require_once __DIR__ . '/src/Settings.php';
-        foreach (Settings::NUMBERS as $key => [$default, $min, $max, $label]) {
+        foreach (Settings::numbers() as $key => [$default, $min, $max, $label]) {
             $form->addInput(new Text($key, null, (string) $default, $label, "{$min}–{$max}"));
         }
         foreach (Settings::STRINGS as $key => [$default, $label]) {
@@ -201,8 +201,8 @@ final class Plugin implements PluginInterface
 
     private static function requestVerification(string $email, ?string $cookie, Storage $store, Settings $settings, Browser $browser): void
     {
-        $network = bin2hex(Browser::network($_SERVER['REMOTE_ADDR'] ?? ''));
-        $attempt = $store->reserve($email, $cookie, $network, $settings);
+        $network = Browser::network($_SERVER['REMOTE_ADDR'] ?? '');
+        $attempt = $store->reserve($email, $cookie, bin2hex($network), $settings);
         $state = $attempt['state'];
         $isNew = $state === 'new';
         if ($state === 'authorized') {
@@ -213,12 +213,23 @@ final class Plugin implements PluginInterface
                 $browser->cookie(Cookie::getPrefix() . Browser::KEY, $attempt['cookie'], $attempt['expiry']);
                 require_once __DIR__ . '/src/Mailer.php';
                 $url = $browser->url(Confirm::PATH) . '#' . $attempt['token'];
-                $password = defined('NMV_SMTP_PASSWORD') ? (string) NMV_SMTP_PASSWORD : '';
+                $password = $store->secret();
                 $state = Mailer::send($settings, $password, $email, $url);
             } catch (Throwable) {
                 $state = 'failed';
             }
             $store->delivery($attempt['id'], $state);
+            self::record($store, $settings, 'send', $state, $email . ' · ' . Browser::networkLabel($network));
+            if ($state === 'failed' || $state === 'unknown') {
+                self::record($store, $settings, 'smtp', $state, $email);
+            }
+            try {
+                $store->cleanup($settings);
+            } catch (Throwable) {
+                // Retain the actual outcome even when maintenance cannot run.
+            }
+        } elseif ($state === 'limited') {
+            self::record($store, $settings, 'blocked', 'limited', '');
         }
 
         self::deny(true, match ($state) {
@@ -230,6 +241,15 @@ final class Plugin implements PluginInterface
             'failed' => '验证邮件发送失败，暂时无法完成认证，请稍后再试。',
             default => '验证邮件正在处理或发送结果暂未确认，请检查邮箱，稍后再试。',
         });
+    }
+
+    public static function record(Storage $store, Settings $settings, string $category, string $state, string $subject): void
+    {
+        try {
+            $store->log($category, $state, $subject, $settings);
+        } catch (Throwable) {
+            // Operational logs must not change the outcome of security state.
+        }
     }
 
     private static function deny(bool $nekoEcho, string $message): never

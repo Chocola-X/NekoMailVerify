@@ -89,6 +89,14 @@ final class Browser
         return strlen($ip) === 4 ? $ip : substr($ip, 0, 8);
     }
 
+    public static function networkLabel(string $network): string
+    {
+        if (strlen($network) === 4) {
+            return inet_ntop(substr($network, 0, 3) . "\0") . '/24';
+        }
+        return inet_ntop($network . str_repeat("\0", 8)) . '/64';
+    }
+
     public function cookie(string $name, string $token, int $expiry): void
     {
         header('Cache-Control: private, no-store');
