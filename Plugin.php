@@ -34,7 +34,7 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
  * @package NekoMailVerify
  * @author GTX690战术核显卡导弹
  * @link https://www.nekopara.uk
- * @version 0.9.7-preview
+ * @version 0.9.8-preview
  * @dependence 1.3.0
  */
 final class Plugin implements PluginInterface
@@ -50,7 +50,7 @@ final class Plugin implements PluginInterface
     {
         require_once __DIR__ . '/src/Storage.php';
         try {
-            Storage::open()->migrate();
+            Storage::open()->install();
         } catch (Throwable) {
             throw new PluginException(_t('无法初始化 NekoMailVerify 数据表。请检查 PDO SQLite 或 MariaDB 的 pdo_mysql 扩展、InnoDB 和建表权限。'));
         }
@@ -291,8 +291,6 @@ final class Plugin implements PluginInterface
             } catch (Throwable) {
                 // Retain the actual outcome even when maintenance cannot run.
             }
-        } elseif (isset($attempt['cookie'])) {
-            $browser->cookie(Cookie::getPrefix() . Browser::KEY, $attempt['cookie'], $attempt['expiry']);
         }
         if ($state === 'limited' || $state === 'busy') {
             self::record($store, $settings, 'blocked', $state, '');

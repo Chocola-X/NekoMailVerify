@@ -37,9 +37,9 @@ if ($maria) {
 }
 $store = new Storage($pdo, 'alt_');
 $store->uninstall();
-$store->migrate();
-$store->migrate();
-check((int) $pdo->query("SELECT value FROM alt_nmv_meta WHERE name='schema'")->fetchColumn() === 5, 'Current alternate-prefix migration idempotent');
+$store->install();
+$store->install();
+check((int) $pdo->query("SELECT value FROM alt_nmv_meta WHERE name='schema'")->fetchColumn() === 5, 'Current alternate-prefix installation idempotent');
 $policy = new Settings(['emailCount' => 1, 'ipCount' => 1, 'siteCount' => 2, 'smtpParallel' => 8]);
 check(Browser::network('::ffff:192.0.2.1') === Browser::network('192.0.2.1'), 'IPv4-mapped equals IPv4');
 check(Browser::network('2001:db8:1234:4567::1') === Browser::network('2001:db8:1234:4567:abcd::2'), 'IPv6 /64 groups address changes');
@@ -154,6 +154,9 @@ check(!empty($store->lookup('late@example.test', Browser::hashCookie($late['cook
     'Initiating browser can return days later during its cookie grace');
 $later = $store->reserve('busy@example.test', null, $ip, $parallel);
 check($later['state'] === 'new', 'SMTP completion releases the slot immediately');
+$pdo->exec("UPDATE alt_nmv_challenges SET smtp_until=$clock-1 WHERE id=" . $later['id']);
+check($store->reserve('busy@example.test', $later['cookie'], $ip, $parallel)['state'] === 'unknown',
+    'A stale in-flight lease reports unknown and reuses the existing challenge');
 $store->delivery($later['id'], 'failed');
 if ($maria) {
     $plan = $pdo->query('EXPLAIN SELECT e.id,g.id,b.hash FROM alt_nmv_emails e

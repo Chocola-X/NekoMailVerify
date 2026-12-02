@@ -14,6 +14,7 @@ final class Storage
 {
     public const PENDING_GRACE = 7 * 86400;
     private const SMTP_LEASE = 30;
+    private const SCHEMA_VERSION = 5;
 
     private string $prefix;
     private bool $mysql;
@@ -65,88 +66,65 @@ final class Storage
         return new self($pdo, $db->getPrefix());
     }
 
-    public function migrate(): void
+    public function install(): void
     {
         if ($this->mysql) {
-            $this->schemaLock(fn () => $this->migrateMariaDb());
+            $this->schemaLock(fn () => $this->installMariaDb());
             return;
         }
         $this->write(function (): void {
             $this->sql('CREATE TABLE IF NOT EXISTS {meta} (name TEXT PRIMARY KEY, value INTEGER NOT NULL)');
-            $version = (int) $this->sql("SELECT value FROM {meta} WHERE name = 'schema'")->fetchColumn();
-            if ($version === 5) {
+            if ($this->isInstalled()) {
                 return;
             }
-            if (!in_array($version, [0, 1, 2, 3, 4], true)) {
-                throw new RuntimeException('Unsupported schema version');
-            }
 
-            if ($version === 0) {
-                $this->sql('CREATE TABLE {emails} (
-                    id INTEGER PRIMARY KEY,
-                    email TEXT COLLATE BINARY NOT NULL UNIQUE,
-                    banned INTEGER NOT NULL DEFAULT 0 CHECK (banned IN (0, 1)),
-                    first_verified_at INTEGER,
-                    last_verified_at INTEGER,
-                    note TEXT NOT NULL DEFAULT \'\'
-                )');
-                $this->sql('CREATE TABLE {browsers} (
-                    hash TEXT COLLATE BINARY PRIMARY KEY NOT NULL,
-                    created_at INTEGER NOT NULL,
-                    expires_at INTEGER NOT NULL
-                )');
-                $this->sql('CREATE TABLE {browser_grants} (
-                    id INTEGER PRIMARY KEY,
-                    email_id INTEGER NOT NULL REFERENCES {emails} (id),
-                    browser_hash TEXT COLLATE BINARY NOT NULL REFERENCES {browsers} (hash),
-                    granted_at INTEGER NOT NULL,
-                    renewed_at INTEGER NOT NULL,
-                    expires_at INTEGER NOT NULL,
-                    revoked_at INTEGER,
-                    UNIQUE (email_id, browser_hash)
-                )');
-                $this->sql('CREATE INDEX {grants_browser_expiry} ON {browser_grants} (browser_hash, expires_at)');
-                $this->sql('CREATE TABLE {challenges} (
-                    id INTEGER PRIMARY KEY,
-                    token_hash TEXT COLLATE BINARY NOT NULL UNIQUE,
-                    email_id INTEGER NOT NULL REFERENCES {emails} (id),
-                    browser_hash TEXT COLLATE BINARY NOT NULL REFERENCES {browsers} (hash),
-                    state TEXT NOT NULL CHECK (state IN (
-                        \'reserved\', \'sending\', \'sent\', \'failed\', \'unknown\', \'confirmed\', \'expired\', \'cancelled\'
-                    )),
-                    created_at INTEGER NOT NULL,
-                    expires_at INTEGER NOT NULL
-                )');
-                $this->sql('CREATE INDEX {challenges_email_browser} ON {challenges} (email_id, browser_hash, expires_at)');
-            }
-            if ($version < 2) {
-                $this->sql('CREATE TABLE {send_events} (
-                    id INTEGER PRIMARY KEY, email TEXT COLLATE BINARY NOT NULL,
-                    network TEXT COLLATE BINARY NOT NULL, created_at INTEGER NOT NULL,
-                    email_reset INTEGER NOT NULL DEFAULT 0, network_reset INTEGER NOT NULL DEFAULT 0
-                )');
-                $this->sql('CREATE INDEX {send_time} ON {send_events} (created_at)');
-                $this->sql('CREATE INDEX {send_email_time} ON {send_events} (email, created_at)');
-                $this->sql('CREATE INDEX {send_network_time} ON {send_events} (network, created_at)');
-            }
-            if ($version < 3) {
-                $this->sql('CREATE TABLE {secrets} (name TEXT PRIMARY KEY, value TEXT NOT NULL)');
-                $this->sql('CREATE TABLE {logs} (
-                    id INTEGER PRIMARY KEY, category TEXT NOT NULL, event TEXT NOT NULL,
-                    created_at INTEGER NOT NULL, subject TEXT NOT NULL
-                )');
-                $this->sql('CREATE INDEX {logs_category_time} ON {logs} (category, created_at, id)');
-                $this->sql('CREATE INDEX {challenges_expiry} ON {challenges} (expires_at)');
-                $this->sql('CREATE INDEX {grants_expiry} ON {browser_grants} (expires_at)');
-                $this->sql('CREATE INDEX {browsers_expiry} ON {browsers} (expires_at)');
-                $this->sql('CREATE INDEX {challenges_browser} ON {challenges} (browser_hash, expires_at)');
-            }
-            if ($version < 4) {
-                $this->sql('ALTER TABLE {emails} ADD COLUMN registered INTEGER NOT NULL DEFAULT 0');
-            }
-            $this->sql('ALTER TABLE {challenges} ADD COLUMN smtp_until INTEGER NOT NULL DEFAULT 0');
+            $this->sql("CREATE TABLE {emails} (
+                id INTEGER PRIMARY KEY,
+                email TEXT COLLATE BINARY NOT NULL UNIQUE,
+                banned INTEGER NOT NULL DEFAULT 0 CHECK (banned IN (0, 1)),
+                first_verified_at INTEGER,
+                last_verified_at INTEGER,
+                note TEXT NOT NULL DEFAULT '',
+                registered INTEGER NOT NULL DEFAULT 0
+            )");
+            $this->sql('CREATE TABLE {browsers} (
+                hash TEXT COLLATE BINARY PRIMARY KEY NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL
+            )');
+            $this->sql('CREATE INDEX {browsers_expiry} ON {browsers} (expires_at)');
+            $this->sql('CREATE TABLE {browser_grants} (
+                id INTEGER PRIMARY KEY,
+                email_id INTEGER NOT NULL REFERENCES {emails} (id),
+                browser_hash TEXT COLLATE BINARY NOT NULL REFERENCES {browsers} (hash),
+                granted_at INTEGER NOT NULL, renewed_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, revoked_at INTEGER,
+                UNIQUE (email_id, browser_hash)
+            )');
+            $this->sql('CREATE INDEX {grants_browser_expiry} ON {browser_grants} (browser_hash, expires_at)');
+            $this->sql('CREATE INDEX {grants_expiry} ON {browser_grants} (expires_at)');
+            $this->sql("CREATE TABLE {challenges} (
+                id INTEGER PRIMARY KEY,
+                token_hash TEXT COLLATE BINARY NOT NULL UNIQUE,
+                email_id INTEGER NOT NULL REFERENCES {emails} (id),
+                browser_hash TEXT COLLATE BINARY NOT NULL REFERENCES {browsers} (hash),
+                state TEXT NOT NULL CHECK (state IN ('reserved','sending','sent','failed','unknown','confirmed','expired','cancelled')),
+                created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, smtp_until INTEGER NOT NULL DEFAULT 0
+            )");
+            $this->sql('CREATE INDEX {challenges_email_browser} ON {challenges} (email_id, browser_hash, expires_at)');
+            $this->sql('CREATE INDEX {challenges_browser} ON {challenges} (browser_hash, expires_at)');
+            $this->sql('CREATE INDEX {challenges_expiry} ON {challenges} (expires_at)');
             $this->sql('CREATE INDEX {challenges_smtp} ON {challenges} (smtp_until)');
-            $this->sql("REPLACE INTO {meta} (name, value) VALUES ('schema', 5)");
+            $this->sql('CREATE TABLE {send_events} (
+                id INTEGER PRIMARY KEY, email TEXT COLLATE BINARY NOT NULL, network TEXT COLLATE BINARY NOT NULL,
+                created_at INTEGER NOT NULL, email_reset INTEGER NOT NULL DEFAULT 0, network_reset INTEGER NOT NULL DEFAULT 0
+            )');
+            $this->sql('CREATE INDEX {send_time} ON {send_events} (created_at)');
+            $this->sql('CREATE INDEX {send_email_time} ON {send_events} (email, created_at)');
+            $this->sql('CREATE INDEX {send_network_time} ON {send_events} (network, created_at)');
+            $this->sql('CREATE TABLE {secrets} (name TEXT PRIMARY KEY, value TEXT NOT NULL)');
+            $this->sql('CREATE TABLE {logs} (
+                id INTEGER PRIMARY KEY, category TEXT NOT NULL, event TEXT NOT NULL, created_at INTEGER NOT NULL, subject TEXT NOT NULL
+            )');
+            $this->sql('CREATE INDEX {logs_category_time} ON {logs} (category, created_at, id)');
+            $this->sql("INSERT INTO {meta} (name,value) VALUES ('schema',?)", [self::SCHEMA_VERSION]);
         });
     }
 
@@ -164,19 +142,23 @@ final class Storage
         }
     }
 
-    private function migrateMariaDb(): void
+    private function isInstalled(): bool
+    {
+        $version = $this->sql("SELECT value FROM {meta} WHERE name='schema'")->fetchColumn();
+        if ($version === false) {
+            return false;
+        }
+        if ((int) $version !== self::SCHEMA_VERSION) {
+            throw new RuntimeException('Unsupported schema version');
+        }
+        return true;
+    }
+
+    private function installMariaDb(): void
     {
         $this->createMariaDbTable('meta', 'name VARCHAR(32) PRIMARY KEY, value BIGINT NOT NULL');
-        $version = $this->sql("SELECT value FROM {meta} WHERE name='schema'")->fetchColumn();
-        if ((int) $version === 5) {
+        if ($this->isInstalled()) {
             return;
-        }
-        if ((int) $version === 4) {
-            $this->addMariaSmtpLease();
-            return;
-        }
-        if ($version !== false) {
-            throw new RuntimeException('Unsupported schema version');
         }
 
         // MariaDB DDL commits implicitly. Each step can be replayed until the version is set.
@@ -196,8 +178,8 @@ final class Storage
             token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
             email_id BIGINT UNSIGNED NOT NULL, browser_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
             state VARCHAR(12) NOT NULL CHECK (state IN ('reserved','sending','sent','failed','unknown','confirmed','expired','cancelled')),
-            created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL,
-            INDEX (email_id,browser_hash,expires_at), INDEX (browser_hash,expires_at), INDEX (expires_at),
+            created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, smtp_until BIGINT NOT NULL DEFAULT 0,
+            INDEX (email_id,browser_hash,expires_at), INDEX (browser_hash,expires_at), INDEX (expires_at), INDEX (smtp_until),
             CONSTRAINT {chal_email_fk} FOREIGN KEY (email_id) REFERENCES {emails} (id),
             CONSTRAINT {chal_browser_fk} FOREIGN KEY (browser_hash) REFERENCES {browsers} (hash)");
         $this->createMariaDbTable('send_events', 'id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -209,15 +191,7 @@ final class Storage
             category VARCHAR(16) NOT NULL, event VARCHAR(32) NOT NULL, created_at BIGINT NOT NULL, subject TEXT NOT NULL,
             INDEX (category,created_at,id)');
 
-        $this->sql("REPLACE INTO {meta} (name,value) VALUES ('writer',0), ('schema',4)");
-        $this->addMariaSmtpLease();
-    }
-
-    private function addMariaSmtpLease(): void
-    {
-        $this->sql('ALTER TABLE {challenges} ADD COLUMN IF NOT EXISTS smtp_until BIGINT NOT NULL DEFAULT 0');
-        $this->sql('CREATE INDEX IF NOT EXISTS smtp_until ON {challenges} (smtp_until)');
-        $this->sql("UPDATE {meta} SET value=5 WHERE name='schema'");
+        $this->sql("INSERT INTO {meta} (name,value) VALUES ('writer',0), ('schema',?)", [self::SCHEMA_VERSION]);
     }
 
     private function createMariaDbTable(string $table, string $columns): void
@@ -308,22 +282,13 @@ final class Storage
                 if (!empty($this->lookup($email, $hash, $now)['grant_id'])) {
                     return ['state' => 'authorized'];
                 }
-                $existing = $this->sql("SELECT state, created_at, expires_at FROM {challenges}
+                $existing = $this->sql("SELECT state, smtp_until FROM {challenges}
                     WHERE email_id = ? AND browser_hash = ? AND expires_at > ?
                     AND state IN ('reserved','sending','sent','unknown') ORDER BY id DESC LIMIT 1",
                     [$row['id'], $hash, $now])->fetch();
                 if ($existing) {
-                    $state = $existing['state'];
-                    if ($state === 'sending' && $existing['created_at'] <= $now - self::SMTP_LEASE) {
-                        $state = 'unknown';
-                    }
-                    $pending = ['state' => $state, 'deadline' => (int) $existing['expires_at']];
-                    $grace = $pending['deadline'] + self::PENDING_GRACE;
-                    if ($expiry < $grace) {
-                        $this->extendBrowser($hash, $grace);
-                        $pending += ['cookie' => $browser, 'expiry' => $grace];
-                    }
-                    return $pending;
+                    return ['state' => $existing['state'] === 'sending' && $existing['smtp_until'] <= $now
+                        ? 'unknown' : $existing['state']];
                 }
             }
 

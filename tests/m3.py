@@ -49,6 +49,16 @@ def comment(address, jar):
     })
 
 
+def plugin_action(admin, operation, required=True):
+    code, page, _ = call("/admin/plugins.php", admin)
+    assert code == 200
+    link = re.search(r'href="' + re.escape(origin) + r'([^"]*[?&]' + operation + r'=NekoMailVerify[^"]*)"', page)
+    if link:
+        assert call(link[1], admin, headers={"Referer": origin + "/admin/plugins.php"})[0] == 302
+    else:
+        assert not required, f"Missing {operation} link"
+
+
 def prepare():
     admin = http.cookiejar.CookieJar()
     code, page, _ = call("/admin/login.php", admin)
@@ -56,17 +66,16 @@ def prepare():
     action = re.search(r'<form action="' + re.escape(origin) + r'([^"]+)"', page)[1]
     assert call(action, admin, {"name": "fixtureadmin", "password": "fixture-admin-password"},
                 headers={"Referer": origin + "/admin/login.php"})[0] == 302
-    code, page, _ = call("/admin/plugins.php", admin)
-    assert code == 200
-    activation = re.search(r'href="' + re.escape(origin) + r'([^"]*[?&]activate=NekoMailVerify[^"]*)"', page)
-    if activation:
-        assert call(activation[1], admin, headers={"Referer": origin + "/admin/plugins.php"})[0] == 302
+    # Typecho sends a newly installed site's first administrator through this page.
+    assert call("/admin/welcome.php", admin)[0] in (200, 302)
+    plugin_action(admin, "activate", required=False)
     settings = {"smtpHost": "127.0.0.1", "smtpPort": 18663, "smtpUser": "fixture",
                 "fromAddress": "sender@example.test", "emailCount": 2, "ipCount": 2}
     with db:
         db.execute("UPDATE typecho_options SET value=? WHERE name='plugin:NekoMailVerify'", (json.dumps(settings),))
         db.execute("UPDATE typecho_options SET value='0' WHERE name='commentsPostIntervalEnable'")
         db.execute("DELETE FROM typecho_nmv_send_events")
+    return admin
 
 
 class MariaDbFixture:
@@ -88,7 +97,7 @@ class MariaDbFixture:
 
 
 db = MariaDbFixture() if mariadb else sqlite3.connect(runtime / "site/usr/fixture.db")
-prepare()
+admin = prepare()
 desktop, phone = http.cookiejar.CookieJar(), http.cookiejar.CookieJar()
 address = "fixture-" + secrets.token_hex(5) + "@example.test"
 mail_files = set(runtime.glob("fixture-mail-*.eml"))
@@ -155,3 +164,12 @@ try:
 finally:
     with db:
         db.execute("UPDATE typecho_options SET value=? WHERE name='plugin:NekoMailVerify'", (json.dumps(settings),))
+
+before_reactivation = db.execute("SELECT count(*) FROM typecho_nmv_send_events").fetchone()[0]
+plugin_action(admin, "deactivate")
+plugin_action(admin, "activate")
+restored = json.loads(db.execute("SELECT value FROM typecho_options WHERE name='plugin:NekoMailVerify'").fetchone()[0])
+assert all(restored[key] == value for key, value in settings.items())
+assert comment(address, desktop)[0] == 302
+assert db.execute("SELECT count(*) FROM typecho_nmv_send_events").fetchone()[0] == before_reactivation
+print("Reactivation kept settings and authorized the original browser without reserving another email")
