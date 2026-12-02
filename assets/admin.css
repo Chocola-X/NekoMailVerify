@@ -39,10 +39,23 @@
     gap: 12px;
     margin: 0 0 16px;
 }
-.nmv-panel .nmv-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 16px; }
-.nmv-panel .nmv-policy .nmv-form { display: grid; justify-items: start; }
-.nmv-panel .nmv-policy .nmv-field { width: min(100%, 42rem); }
-.nmv-panel .nmv-policy textarea { width: 100%; }
+.nmv-panel .nmv-card-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin-bottom: 16px;
+}
+.nmv-panel .nmv-card-layout .nmv-field { flex: 0 0 100%; }
+.nmv-panel .nmv-card-layout .nmv-field :is(input, select, textarea) {
+    box-sizing: border-box;
+    width: 100%;
+}
+.nmv-panel .nmv-card-layout textarea { resize: vertical; }
+@media (min-width: 900px) {
+    .nmv-panel .nmv-card-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .nmv-panel .nmv-domain-layout { grid-template-rows: auto 1fr; align-items: start; }
+    .nmv-panel .nmv-domain-layout .nmv-policy { grid-row: span 2; }
+}
 .nmv-panel .nmv-card,
 .nmv-panel .nmv-stat {
     background: var(--nmv-surface);

@@ -94,7 +94,7 @@ include 'menu.php';
         <p class="nmv-muted">SMTP 接受和邮箱确认分别计数。拦截按全站每分钟最多一条采样。</p>
     </section>
     <?php elseif ($tab === 'domains'): ?>
-    <div class="nmv-stack">
+    <div class="nmv-card-layout nmv-domain-layout">
         <section class="nmv-card nmv-policy">
             <h3>域名策略</h3>
             <?php $formStart('domain_policy'); ?>
@@ -137,7 +137,7 @@ include 'menu.php';
         </section>
     </div>
     <?php elseif ($tab === 'tools'): ?>
-    <div class="nmv-stack">
+    <div class="nmv-card-layout">
         <section class="nmv-card">
             <h3>SMTP 密码</h3>
             <p class="nmv-muted">保存空值可清除本地存储的密码。定义了 NMV_SMTP_PASSWORD 时以配置文件为准。</p>

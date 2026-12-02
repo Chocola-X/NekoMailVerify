@@ -19,3 +19,9 @@ Typecho 的原生容器使用 flex，直接放入的标题、标签、筛选器�
 域名标签页可启停内置黑名单并维护自定义黑白名单，已有配置保留。两页已按纵向卡片排布。Chromium 在桌面与移动视口逐卡验证顺序及横向溢出。隔离 HTTP 测试覆盖管理员权限、无效输入、开关保存、子域名拦截及常规设置保存后的配置保留。
 
 [桌面域名](evidence/domain-policy/1280-domains.png) · [桌面维护](evidence/domain-policy/1280-tools.png) · [移动域名](evidence/domain-policy/390-domains.png) · [移动维护](evidence/domain-policy/390-tools.png) · [HTTP 复测](evidence/domain-policy/http.txt)
+
+## 0.9.3-preview 宽屏双列
+
+在 900 px 起，域名策略占左列，查询和内置名单在右列；维护为两列两行。窄屏按阅读顺序保持单列。Chromium 在 1280 px 和 390 px 验证卡片坐标、零横向溢出，以及四个域名字段和两个维护字段贴合卡片的内容宽度。
+
+[桌面域名](evidence/desktop-columns/1280-domains.png) · [桌面维护](evidence/desktop-columns/1280-tools.png) · [移动域名](evidence/desktop-columns/390-domains.png) · [移动维护](evidence/desktop-columns/390-tools.png)

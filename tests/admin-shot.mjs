@@ -86,12 +86,27 @@ try {
             await cdp('Page.navigate', { url: target });
             await wait(`location.href === ${JSON.stringify(target)} && document.readyState === 'complete' && document.body?.textContent.includes(${JSON.stringify(content)})`);
             if (phase === 'after' && ['domains', 'tools'].includes(name)) {
-                const cards = await js(`Array.from(document.querySelectorAll('.nmv-stack > .nmv-card'), card => {
+                const cards = await js(`Array.from(document.querySelectorAll('.nmv-card-layout > .nmv-card'), card => {
                     const { left, top, bottom } = card.getBoundingClientRect();
                     return { left, top, bottom };
                 })`);
                 assert.equal(cards.length, name === 'domains' ? 3 : 4);
-                assert.ok(cards.every((card, i) => i === 0 || (card.left === cards[0].left && card.top >= cards[i - 1].bottom)));
+                if (width >= 900) {
+                    assert.ok(cards[1].left > cards[0].left && cards[1].top === cards[0].top);
+                    assert.equal(cards[2].left, cards[name === 'domains' ? 1 : 0].left);
+                    assert.ok(cards[2].top >= cards[1].bottom);
+                    if (name === 'tools') assert.equal(cards[3].left, cards[1].left);
+                } else {
+                    assert.ok(cards.every((card, i) => i === 0 || (card.left === cards[0].left && card.top >= cards[i - 1].bottom)));
+                }
+                const fieldsFillCards = await js(`Array.from(document.querySelectorAll('.nmv-card-layout .nmv-field :is(input, select, textarea)'), input => {
+                    const card = input.closest('.nmv-card');
+                    const style = getComputedStyle(card);
+                    const contentWidth = card.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+                    return Math.abs(input.getBoundingClientRect().width - contentWidth) <= 1;
+                })`);
+                assert.equal(fieldsFillCards.length, name === 'domains' ? 4 : 2);
+                assert.ok(fieldsFillCards.every(Boolean));
             }
             if (phase === 'after' && name === 'plugins') {
                 const author = await js(`document.querySelector('#plugin-NekoMailVerify a[href="https://www.nekopara.uk"]')?.textContent.trim()`);
