@@ -19,12 +19,27 @@ function check(bool $actual, string $label): void
     echo $label, PHP_EOL;
 }
 
-$pdo = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-$pdo->exec('PRAGMA foreign_keys=ON');
+$maria = getenv('NMV_TEST_MARIADB') === '1';
+if ($maria) {
+    require __DIR__ . '/.runtime/mariadb-fixture/site/config.inc.php';
+    $config = $db->getConfig(Typecho\Db::WRITE);
+    if ($config->database !== 'nmv_fixture' || $config->user !== 'nmv_fixture'
+        || @filetype($config->host) !== 'socket') {
+        exit(1);
+    }
+    $pdo = (new Typecho\Db\Adapter\Pdo\Mysql())->connect($config);
+    $pdo->setAttribute(PDO::ATTR_EMULATE_PREPARES, false);
+    $clock = 'UNIX_TIMESTAMP()';
+} else {
+    $pdo = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $pdo->exec('PRAGMA foreign_keys=ON');
+    $clock = 'unixepoch()';
+}
 $store = new Storage($pdo, 'alt_');
+$store->uninstall();
 $store->migrate();
 $store->migrate();
-check($pdo->query("SELECT value FROM alt_nmv_meta WHERE name='schema'")->fetchColumn() === 4, 'Current alternate-prefix migration idempotent');
+check((int) $pdo->query("SELECT value FROM alt_nmv_meta WHERE name='schema'")->fetchColumn() === 4, 'Current alternate-prefix migration idempotent');
 $policy = new Settings(['emailCount' => 1, 'ipCount' => 1, 'siteCount' => 2]);
 check(Browser::network('::ffff:192.0.2.1') === Browser::network('192.0.2.1'), 'IPv4-mapped equals IPv4');
 check(Browser::network('2001:db8:1234:4567::1') === Browser::network('2001:db8:1234:4567:abcd::2'), 'IPv6 /64 groups address changes');
@@ -40,7 +55,7 @@ check($store->reserve('Other@example.test', null, $ip, $policy)['state'] === 'li
 check($store->reserve('Other@example.test', null, $ip2, $policy)['state'] === 'new', 'Independent network and email can spend remaining site slot');
 check($store->reserve('Third@example.test', null, $ip3, $policy)['state'] === 'limited', 'Whole site limit applies across independent networks');
 check($store->reserve('First@example.test', $first['cookie'], $ip, $policy)['state'] === 'sent', 'Existing link survives fully exhausted quota');
-$pdo->exec('UPDATE alt_nmv_send_events SET created_at=unixepoch()-86400');
+$pdo->exec("UPDATE alt_nmv_send_events SET created_at=$clock-86400");
 check($store->reserve('First@example.test', $first['cookie'], $ip, $policy)['state'] === 'sent', 'Existing pending link remains after the rolling window resets');
 check($store->reserve('Third@example.test', null, $ip3, $policy)['state'] === 'new', 'Exact rolling-window boundary frees quota');
 check($store->confirm(hash('sha256', $first['token']), $policy) === 'First@example.test', 'Prior link can confirm after other applicants exhaust quotas');
@@ -54,7 +69,7 @@ $store->setBan('Fourth@example.test', false, time());
 check($store->confirm(hash('sha256', $next['token']), $policy) === null, 'Unban cannot revive cancelled challenge');
 $expirySettings = new Settings(['siteCount' => 20, 'ipCount' => 20]);
 $expired = $store->reserve('Expired@example.test', null, $ip, $expirySettings);
-$pdo->exec('UPDATE alt_nmv_challenges SET expires_at=unixepoch()-1 WHERE id=' . $expired['id']);
+$pdo->exec("UPDATE alt_nmv_challenges SET expires_at=$clock-1 WHERE id=" . $expired['id']);
 check($store->confirm(hash('sha256', $expired['token']), $expirySettings) === null, 'Expired challenge cannot confirm');
 $renewal = new Settings(['siteCount' => 100, 'ipCount' => 100, 'blockedDomains' => 'blocked.example.test']);
 $renewTime = time();
@@ -66,12 +81,67 @@ foreach (['Active@example.test', 'Revoked@example.test', 'Expiring@example.test'
     check($store->confirm(hash('sha256', $entry['token']), $expirySettings) === $mail, 'Fixture authorized: ' . $mail);
 }
 $store->revoke('Revoked@example.test', null, $renewTime);
-$pdo->exec("UPDATE alt_nmv_browser_grants SET renewed_at=unixepoch()-86400*9 WHERE browser_hash=" . $pdo->quote($browserHash));
-$pdo->exec("UPDATE alt_nmv_browser_grants SET expires_at=unixepoch()-1 WHERE email_id IN (SELECT id FROM alt_nmv_emails WHERE email='Expiring@example.test')");
+$pdo->exec("UPDATE alt_nmv_browser_grants SET renewed_at=$clock-86400*9 WHERE browser_hash=" . $pdo->quote($browserHash));
+$pdo->exec("UPDATE alt_nmv_browser_grants SET expires_at=$clock-1 WHERE email_id IN (SELECT id FROM alt_nmv_emails WHERE email='Expiring@example.test')");
 $before = $pdo->query("SELECT e.email,g.expires_at FROM alt_nmv_browser_grants g JOIN alt_nmv_emails e ON e.id=g.email_id WHERE g.browser_hash=" . $pdo->quote($browserHash))->fetchAll(PDO::FETCH_KEY_PAIR);
 check($store->renew($browserHash, $renewTime + 1000, $renewal, 7 * 86400) !== null, 'Multi-email renewal had an eligible grant');
 $after = $pdo->query("SELECT e.email,g.expires_at FROM alt_nmv_browser_grants g JOIN alt_nmv_emails e ON e.id=g.email_id WHERE g.browser_hash=" . $pdo->quote($browserHash))->fetchAll(PDO::FETCH_KEY_PAIR);
 check($after['Active@example.test'] > $before['Active@example.test'], 'Eligible grant slides while other bindings remain independent');
 foreach (['Revoked@example.test', 'Expiring@example.test', 'Blocked@blocked.example.test'] as $mail) {
     check($after[$mail] === $before[$mail], 'Did not extend: ' . $mail);
+}
+$store->note('Active@example.test', '邮箱备注');
+$store->note('active@example.test', '大小写独立');
+$store->note('Active@example.test', '备注更新 🐱');
+$notes = array_column($store->listRows('emails', 'ACTIVE@', '', 1), 'note', 'email');
+check($notes === ['active@example.test' => '大小写独立', 'Active@example.test' => '备注更新 🐱']
+    && $store->lookup('active@example.test', $browserHash, time())['grant_id'] === null,
+    'Email identity preserves local-part case and admin search remains case insensitive');
+check($store->testSlot() && !$store->testSlot(), 'Admin test slot is consumed once');
+$store->resetRate('Revoked@example.test', false, 'Reset fixture', $renewal);
+$new = $store->reserve('Revoked@example.test', $cookie, $ip, $renewal);
+check($new['state'] === 'new' && $store->confirm(hash('sha256', $new['token']), $renewal) === 'Revoked@example.test',
+    'Legitimate re-verification replaces the previously revoked grant');
+$store->setBan('Revoked@example.test', true, time());
+check((int) $store->lookup('Revoked@example.test', $browserHash, time())['banned'] === 1, 'Ban persists');
+$store->setBan('Revoked@example.test', false, time());
+check($store->lookup('Revoked@example.test', $browserHash, time())['grant_id'] === null, 'Unban does not restore revoked grants');
+$logSettings = new Settings(['logCount_send' => 2, 'logDays_send' => 1]);
+foreach (['first', 'second', 'third'] as $event) {
+    $store->log('send', $event, 'Fixture 🐱', $logSettings);
+}
+check(array_column($store->listRows('logs', 'Fixture', 'send', 1), 'event') === ['third', 'second'], 'Log hard cap drops the oldest row');
+$pdo->exec("UPDATE alt_nmv_logs SET created_at=$clock-86400 WHERE event='second'");
+$before = $pdo->query('SELECT count(*) FROM alt_nmv_send_events')->fetchColumn();
+$store->cleanup($logSettings, true);
+check(array_column($store->listRows('logs', 'Fixture', 'send', 1), 'event') === ['third']
+    && $pdo->query('SELECT count(*) FROM alt_nmv_send_events')->fetchColumn() === $before,
+    'Batched cleanup enforces log age and preserves safety quota records');
+$store->saveOptions(['test' => str_repeat('临时域名', 12000)]);
+check(strlen($store->savedOptions()['test']) === 144000, 'Long settings round trip');
+if ($maria) {
+    $plan = $pdo->query('EXPLAIN SELECT e.id,g.id,b.hash FROM alt_nmv_emails e
+        LEFT JOIN alt_nmv_browser_grants g ON g.email_id=e.id AND g.browser_hash=' . $pdo->quote($browserHash)
+        . ' LEFT JOIN alt_nmv_browsers b ON b.hash=g.browser_hash
+        WHERE e.email=\'Active@example.test\'')->fetchAll(PDO::FETCH_ASSOC);
+    check(count($plan) === 3 && !in_array(null, array_column($plan, 'key'), true), 'MariaDB admission join uses indexes');
+    $competingConnection = (new Typecho\Db\Adapter\Pdo\Mysql())->connect($config);
+    $competingConnection->beginTransaction();
+    $competingConnection->query("SELECT value FROM alt_nmv_meta WHERE name='writer' FOR UPDATE")->closeCursor();
+    $started = hrtime(true);
+    $timeout = false;
+    try {
+        $store->reserve('Contention@example.test', null, $ip, $renewal);
+    } catch (PDOException $error) {
+        $timeout = (int) $error->errorInfo[1] === 1205;
+    } finally {
+        $competingConnection->rollBack();
+    }
+    check($timeout && (hrtime(true) - $started) < 5_000_000_000
+        && $store->lookup('Contention@example.test', null, time()) === null,
+        'Competing writer times out without reserving a challenge');
+    $store->uninstall();
+    check((int) $pdo->query("SELECT count(*) FROM information_schema.TABLES
+        WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME LIKE 'alt\\_nmv\\_%'")->fetchColumn() === 0,
+        'MariaDB uninstall removes only the alternate plugin tables');
 }

@@ -1,12 +1,12 @@
 # NekoMailVerify
 
-Typecho 1.3.0 / PDO SQLite 的 NekoEcho 评论邮箱准入插件。首次合法评论触发确认邮件，邮件里的确认只授权原申请浏览器。用户回到原评论页手动再次发送，继续沿用 Typecho 的回复关系、审核和通知。
+适用于 Typecho 1.3.0 和 NekoEcho 的评论邮箱准入插件，支持 PDO SQLite 和 MariaDB（InnoDB）。首次合法评论触发确认邮件，邮件里的确认只授权原申请浏览器。用户回到原评论页手动再次发送，继续沿用 Typecho 的回复关系、审核和通知。
 
 ## 安装与配置
 
-1. 备份 Typecho SQLite 数据库以及网站配置。保持现有评论、主题 CommentGuard、评论清洗和审核。
+1. 备份 Typecho 数据库及网站配置。保持现有评论、主题 CommentGuard、评论清洗和审核。
 2. 使用已经通过 M1 的 NekoEcho `assets/js/common.js` 版本。该版本在取 Guard 前锁定同一表单的提交，并给现有 `NekoEcho:` 返回提示独占 10 秒。插件 ZIP 只包含插件目录。主题变更和证据见 [兼容报告](docs/THEME_COMPATIBILITY.md)。
-3. 将 ZIP 解压到 `usr/plugins`，确保路径是 `usr/plugins/NekoMailVerify/Plugin.php`。PHP 需要 PDO SQLite、OpenSSL，在线更新需要 curl。Unicode 域名需要 intl；默认测试环境未装 intl。
+3. 将 ZIP 解压到 `usr/plugins`，确保路径是 `usr/plugins/NekoMailVerify/Plugin.php`。SQLite 需要 PHP 的 `pdo_sqlite` 扩展。MariaDB 支持 Typecho 的 `Pdo_Mysql` 和 `Mysqli` 适配器，两者均需启用 `pdo_mysql`，并允许插件在当前库创建 InnoDB 表。SMTP TLS 需要 OpenSSL，在线更新需要 curl，Unicode 域名需要 intl。实测版本见 [MariaDB 兼容报告](docs/MARIADB_COMPATIBILITY.md)。
 4. 使用固定的 Typecho HTTPS 站点 URL，从该地址访问。启用插件，在插件设置配置 SMTP 主机、账户、发件地址和端口。587 选择 STARTTLS，465 选择隐式 TLS。服务器需使用有效的、主机名匹配的证书。在后台维护页保存密码，或以站点私密配置定义 `NMV_SMTP_PASSWORD`。密码字段不会回显。先向自己的管理员邮箱发测试邮件。
 5. 在隔离站确认真实邮件、重试、审核及通知均正常后，由负责人决定是否在正式站启用。现有 EmailVerifyer 若继续运行，其 Hunter 请求可独立发生；其停用或迁移由站点负责人决定。
 
@@ -24,11 +24,13 @@ Typecho 1.3.0 / PDO SQLite 的 NekoEcho 评论邮箱准入插件。首次合法�
 
 后台可按邮箱封禁、解除封禁、撤销单个或全部授权、搜索以及查看状态、名单、配额和日志。解封后需重新验证。在后台「域名」标签页可以关闭内置临时邮箱黑名单，并维护自定义黑白名单。内置名单默认启用。停用内置名单后，自定义黑名单继续生效。自定义白名单只豁免内置名单，邮箱仍需验证。离线快照可从固定来源人工更新。日志按类别和保留期滚动清理，发送额度独立保留最长窗口。查看 SMTP 错误简码时，同时检查 DNS、端口、TLS 信任路径和服务端账户设置。测试邮件具备单独额度。
 
-若普通 AJAX 评论一直无法申请，核对固定 HTTPS URL、NekoEcho CommentGuard 是否启用、Typecho PDO SQLite 和插件顺序。准入回调必须在实际邮件写入字段的其它评论过滤器之后。仅在修改额外评论 Hook 时重新运行门禁。插件不会为未知主题承诺兼容。
+若普通 AJAX 评论一直无法申请，核对固定 HTTPS URL、NekoEcho CommentGuard、数据库驱动和插件顺序。准入回调必须在实际邮件写入字段的其它评论过滤器之后。仅在修改额外评论 Hook 时重新运行门禁。未知主题需要单独验证。
 
 ## 升级、停用和卸载
 
-停用会停止准入、续期、确认路由和管理入口，并保留插件数据与当前设置。升级前先备份 SQLite 和插件数据目录，停用旧版本，再覆盖插件文件、启用并复测。旧数据库仍有历史评论，邮箱权限属于插件数据。回滚时先停用，恢复已备份的数据库和与之匹配的插件文件。
+停用会停止准入、续期、确认路由和管理入口，并保留插件数据与当前设置。升级前备份数据库和插件数据目录，停用旧版本，再覆盖插件文件、启用并复测。插件启用时在 Typecho 当前写库建立带同一前缀的 `nmv_*` 表。SQLite 与 MariaDB 之间的插件数据搬迁需要单独处理。回滚时先停用，恢复已备份的数据库和与之匹配的插件文件。
+
+移除 EmailVerifyer 时，先在 Typecho 后台停用，再删除插件目录。旧的 `<表前缀>email_verifyer_cache` 是独立缓存表，可在备份后按需删除。NekoMailVerify 不读取旧 Hunter 缓存，旧评论和新浏览器授权均不依赖它。
 
 明确决定清空插件数据时，先停用并备份，再运行 `php usr/plugins/NekoMailVerify/bin/uninstall.php --confirm=DROP-NEKOMAILVERIFY-DATA`，随后删除插件目录。脚本仅清除当前 Typecho 表前缀下的 NekoMailVerify 表。
 

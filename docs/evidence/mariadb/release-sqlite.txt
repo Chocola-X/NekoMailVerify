@@ -1,0 +1,8 @@
+Prefix: typecho_
+Clean Typecho installed offline ZIP and activated schema v4; active uninstall refused.
+NekoMailVerify tables removed.
+Deactivate/reactivate preserved settings, explicit uninstall preserved comments, and backup restore reactivated.
+Prefix: alternate_
+Clean Typecho installed offline ZIP and activated schema v4; active uninstall refused.
+NekoMailVerify tables removed.
+Deactivate/reactivate preserved settings, explicit uninstall preserved comments, and backup restore reactivated.

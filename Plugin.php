@@ -34,7 +34,7 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
  * @package NekoMailVerify
  * @author GTX690战术核显卡导弹
  * @link https://www.nekopara.uk
- * @version 0.9.5-preview
+ * @version 0.9.6-preview
  * @dependence 1.3.0
  */
 final class Plugin implements PluginInterface
@@ -52,7 +52,7 @@ final class Plugin implements PluginInterface
         try {
             Storage::open()->migrate();
         } catch (Throwable) {
-            throw new PluginException(_t('无法初始化 NekoMailVerify 的 PDO SQLite 数据表。'));
+            throw new PluginException(_t('无法初始化 NekoMailVerify 数据表。请检查 PDO SQLite 或 MariaDB 的 pdo_mysql 扩展、InnoDB 和建表权限。'));
         }
 
         // NekoEcho adds its filter during archive initialization at the default weight.

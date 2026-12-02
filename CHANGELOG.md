@@ -1,5 +1,9 @@
 # 变更记录
 
+## 0.9.6-preview
+
+- 增加 Typecho `Pdo_Mysql`、`Mysqli` 站点的 MariaDB（InnoDB）存储支持，并实测备份恢复后的启停、原子发送限额和跨设备确认。
+
 ## 0.9.5-preview
 
 - 确认页新增猫耳、右对齐按钮与可选的同站背景图。

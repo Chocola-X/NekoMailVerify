@@ -8,10 +8,12 @@ use PDO;
 use RuntimeException;
 use Throwable;
 use Typecho\Db;
+use Typecho\Db\Adapter\Pdo\Mysql;
 
 final class Storage
 {
     private string $prefix;
+    private bool $mysql;
 
     public function __construct(private readonly PDO $pdo, string $prefix)
     {
@@ -19,15 +21,34 @@ final class Storage
             throw new RuntimeException('Invalid Typecho table prefix');
         }
         $this->prefix = $prefix . 'nmv_';
+        $this->mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+        if ($this->mysql && stripos($pdo->getAttribute(PDO::ATTR_SERVER_VERSION), 'MariaDB') === false) {
+            throw new RuntimeException('Unsupported MySQL server; NekoMailVerify requires MariaDB');
+        }
+        if ($this->mysql && strlen($this->prefix . 'grant_browser_fk') > 64) {
+            throw new RuntimeException('Typecho table prefix is too long for MariaDB');
+        }
     }
 
     public static function open(): self
     {
         $db = Db::get();
-        if ($db->getAdapterName() !== 'Pdo_SQLite') {
-            throw new RuntimeException('NekoMailVerify requires Typecho PDO SQLite');
+        $adapter = $db->getAdapterName();
+        $config = $db->getConfig(Db::WRITE);
+        if (in_array($adapter, ['Pdo_Mysql', 'Mysqli'], true) && Mysql::isAvailable()) {
+            // Use the write database even on sites with replicas. Keep plugin transactions
+            // on a separate connection from Typecho's request and other plugins.
+            $config = clone $config;
+            $config->charset = 'utf8mb4';
+            $pdo = (new Mysql())->connect($config);
+            $pdo->setAttribute(PDO::ATTR_EMULATE_PREPARES, false);
+            $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+            return new self($pdo, $db->getPrefix());
         }
-        $file = $db->getConfig(Db::WRITE)->file;
+        if ($adapter !== 'Pdo_SQLite') {
+            throw new RuntimeException('NekoMailVerify requires Typecho PDO SQLite or MariaDB with pdo_mysql');
+        }
+        $file = $config->file;
         if (!is_string($file) || !is_file($file)) {
             throw new RuntimeException('SQLite database file is unavailable');
         }
@@ -43,6 +64,10 @@ final class Storage
 
     public function migrate(): void
     {
+        if ($this->mysql) {
+            $this->schemaLock(fn () => $this->migrateMariaDb());
+            return;
+        }
         $this->write(function (): void {
             $this->sql('CREATE TABLE IF NOT EXISTS {meta} (name TEXT PRIMARY KEY, value INTEGER NOT NULL)');
             $version = (int) $this->sql("SELECT value FROM {meta} WHERE name = 'schema'")->fetchColumn();
@@ -120,11 +145,83 @@ final class Storage
 
     public function uninstall(): void
     {
-        $this->write(function (): void {
+        $drop = function (): void {
             foreach (['challenges', 'browser_grants', 'browsers', 'emails', 'send_events', 'logs', 'secrets', 'meta'] as $table) {
                 $this->sql("DROP TABLE IF EXISTS {{$table}}");
             }
-        });
+        };
+        if ($this->mysql) {
+            $this->schemaLock($drop);
+        } else {
+            $this->write($drop);
+        }
+    }
+
+    private function migrateMariaDb(): void
+    {
+        $this->createMariaDbTable('meta', 'name VARCHAR(32) PRIMARY KEY, value BIGINT NOT NULL');
+        $version = $this->sql("SELECT value FROM {meta} WHERE name='schema'")->fetchColumn();
+        if ((int) $version === 4) {
+            return;
+        }
+        if ($version !== false) {
+            throw new RuntimeException('Unsupported schema version');
+        }
+
+        // MariaDB DDL commits implicitly. Each step can be replayed until the version is set.
+        $this->createMariaDbTable('emails', "id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            email VARCHAR(254) NOT NULL UNIQUE, banned TINYINT NOT NULL DEFAULT 0 CHECK (banned IN (0,1)),
+            first_verified_at BIGINT, last_verified_at BIGINT, note VARCHAR(500) NOT NULL DEFAULT '',
+            registered TINYINT NOT NULL DEFAULT 0");
+        $this->createMariaDbTable('browsers', 'hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+            created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, INDEX (expires_at)');
+        $this->createMariaDbTable('browser_grants', 'id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            email_id BIGINT UNSIGNED NOT NULL, browser_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+            granted_at BIGINT NOT NULL, renewed_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, revoked_at BIGINT,
+            UNIQUE (email_id,browser_hash), INDEX (browser_hash,expires_at), INDEX (expires_at),
+            CONSTRAINT {grant_email_fk} FOREIGN KEY (email_id) REFERENCES {emails} (id),
+            CONSTRAINT {grant_browser_fk} FOREIGN KEY (browser_hash) REFERENCES {browsers} (hash)');
+        $this->createMariaDbTable('challenges', "id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+            email_id BIGINT UNSIGNED NOT NULL, browser_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+            state VARCHAR(12) NOT NULL CHECK (state IN ('reserved','sending','sent','failed','unknown','confirmed','expired','cancelled')),
+            created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL,
+            INDEX (email_id,browser_hash,expires_at), INDEX (browser_hash,expires_at), INDEX (expires_at),
+            CONSTRAINT {chal_email_fk} FOREIGN KEY (email_id) REFERENCES {emails} (id),
+            CONSTRAINT {chal_browser_fk} FOREIGN KEY (browser_hash) REFERENCES {browsers} (hash)");
+        $this->createMariaDbTable('send_events', 'id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            email VARCHAR(254) NOT NULL, network VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+            created_at BIGINT NOT NULL, email_reset TINYINT NOT NULL DEFAULT 0, network_reset TINYINT NOT NULL DEFAULT 0,
+            INDEX (created_at), INDEX (email,created_at), INDEX (network,created_at)');
+        $this->createMariaDbTable('secrets', 'name VARCHAR(32) PRIMARY KEY, value MEDIUMTEXT NOT NULL');
+        $this->createMariaDbTable('logs', 'id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            category VARCHAR(16) NOT NULL, event VARCHAR(32) NOT NULL, created_at BIGINT NOT NULL, subject TEXT NOT NULL,
+            INDEX (category,created_at,id)');
+
+        $this->sql("REPLACE INTO {meta} (name,value) VALUES ('writer',0), ('schema',4)");
+    }
+
+    private function createMariaDbTable(string $table, string $columns): void
+    {
+        $this->sql("CREATE TABLE IF NOT EXISTS {{$table}} ($columns) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin");
+        $engine = $this->sql('SELECT ENGINE FROM information_schema.TABLES
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?', [$this->prefix . $table])->fetchColumn();
+        if ($engine !== 'InnoDB') {
+            throw new RuntimeException('NekoMailVerify tables require InnoDB');
+        }
+    }
+
+    private function schemaLock(callable $operation): void
+    {
+        $name = $this->sql("SELECT SHA2(CONCAT(DATABASE(), ':', ?), 256)", [$this->prefix])->fetchColumn();
+        if ((int) $this->sql('SELECT GET_LOCK(?, 5)', [$name])->fetchColumn() !== 1) {
+            throw new RuntimeException('Cannot acquire NekoMailVerify schema lock');
+        }
+        try {
+            $operation();
+        } finally {
+            $this->sql('SELECT RELEASE_LOCK(?)', [$name]);
+        }
     }
 
     public function lookup(string $email, ?string $browserHash, int $now): ?array
@@ -260,10 +357,14 @@ final class Storage
                 AND state IN ('reserved','sending','sent','unknown')", [$row['email_id'], $row['browser_hash']]);
             $this->sql('UPDATE {emails} SET first_verified_at = coalesce(first_verified_at, ?), last_verified_at = ?
                 WHERE id = ?', [$now, $now, $row['email_id']]);
-            $this->sql('UPDATE {browsers} SET expires_at = max(expires_at, ?) WHERE hash = ?', [$expires, $row['browser_hash']]);
+            $this->extendBrowser($row['browser_hash'], $expires);
+            $upsert = $this->mysql
+                ? 'ON DUPLICATE KEY UPDATE granted_at=VALUES(granted_at), renewed_at=VALUES(renewed_at),
+                    expires_at=VALUES(expires_at), revoked_at=NULL'
+                : 'ON CONFLICT(email_id,browser_hash) DO UPDATE SET granted_at=excluded.granted_at,
+                    renewed_at=excluded.renewed_at, expires_at=excluded.expires_at, revoked_at=NULL';
             $this->sql('INSERT INTO {browser_grants} (email_id,browser_hash,granted_at,renewed_at,expires_at,revoked_at)
-                VALUES (?,?,?,?,?,NULL) ON CONFLICT(email_id,browser_hash) DO UPDATE SET
-                granted_at=excluded.granted_at, renewed_at=excluded.renewed_at, expires_at=excluded.expires_at, revoked_at=NULL',
+                VALUES (?,?,?,?,?,NULL) ' . $upsert,
                 [$row['email_id'], $row['browser_hash'], $now, $now, $expires]);
             return $row['email'];
         });
@@ -294,11 +395,16 @@ final class Storage
                 $maxExpiry = max($maxExpiry ?? 0, $expiry, (int) $row['cookie_expiry']);
             }
             if ($changed) {
-                $this->sql('UPDATE {browsers} SET expires_at=max(expires_at,?) WHERE hash=?', [$maxExpiry, $hash]);
+                $this->extendBrowser($hash, $maxExpiry);
             }
 
             return $maxExpiry;
         });
+    }
+
+    private function extendBrowser(string $hash, int $expires): void
+    {
+        $this->sql('UPDATE {browsers} SET expires_at=? WHERE hash=? AND expires_at<?', [$expires, $hash, $expires]);
     }
 
     public function secret(): string
@@ -353,10 +459,10 @@ final class Storage
 
     private function pruneLog(string $category, int $cutoff, int $keep): void
     {
-        $this->sql('DELETE FROM {logs} WHERE id IN (SELECT id FROM {logs}
-            WHERE category=? AND created_at<=? ORDER BY created_at,id LIMIT 200)', [$category, $cutoff]);
-        $this->sql('DELETE FROM {logs} WHERE id IN (SELECT id FROM {logs}
-            WHERE category=? ORDER BY created_at DESC,id DESC LIMIT 200 OFFSET ' . max(0, $keep) . ')', [$category]);
+        $this->deleteBatch('logs', 'id', 'SELECT id FROM {logs}
+            WHERE category=? AND created_at<=? ORDER BY created_at,id LIMIT 200', [$category, $cutoff]);
+        $this->deleteBatch('logs', 'id', 'SELECT id FROM {logs}
+            WHERE category=? ORDER BY created_at DESC,id DESC LIMIT 200 OFFSET ' . max(0, $keep), [$category]);
     }
 
     public function cleanup(Settings $settings, bool $manual = false): void
@@ -372,21 +478,30 @@ final class Storage
             foreach (Settings::LOGS as $key => $_) {
                 $this->pruneLog($key, $now - 86400 * $settings->values['logDays_' . $key], $settings->values['logCount_' . $key]);
             }
-            $this->sql('DELETE FROM {send_events} WHERE id IN (SELECT id FROM {send_events}
-                WHERE created_at <= ? ORDER BY created_at LIMIT 500)', [$now - 720 * 3600]);
-            $this->sql('DELETE FROM {challenges} WHERE id IN (SELECT id FROM {challenges}
-                WHERE expires_at <= ? ORDER BY expires_at LIMIT 300)', [$now - 86400]);
-            $this->sql('DELETE FROM {browser_grants} WHERE id IN (SELECT id FROM {browser_grants}
-                WHERE expires_at <= ? ORDER BY expires_at LIMIT 300)', [$now]);
-            $this->sql('DELETE FROM {browsers} WHERE hash IN (SELECT b.hash FROM {browsers} b WHERE b.expires_at <= ?
+            $this->deleteBatch('send_events', 'id', 'SELECT id FROM {send_events}
+                WHERE created_at <= ? ORDER BY created_at LIMIT 500', [$now - 720 * 3600]);
+            $this->deleteBatch('challenges', 'id', 'SELECT id FROM {challenges}
+                WHERE expires_at <= ? ORDER BY expires_at LIMIT 300', [$now - 86400]);
+            $this->deleteBatch('browser_grants', 'id', 'SELECT id FROM {browser_grants}
+                WHERE expires_at <= ? ORDER BY expires_at LIMIT 300', [$now]);
+            $this->deleteBatch('browsers', 'hash', 'SELECT b.hash FROM {browsers} b WHERE b.expires_at <= ?
                 AND NOT EXISTS(SELECT 1 FROM {browser_grants} g WHERE g.browser_hash=b.hash)
                 AND NOT EXISTS(SELECT 1 FROM {challenges} c WHERE c.browser_hash=b.hash)
-                ORDER BY b.expires_at LIMIT 300)', [$now]);
-            $this->sql("DELETE FROM {emails} WHERE id IN (SELECT e.id FROM {emails} e
+                ORDER BY b.expires_at LIMIT 300', [$now]);
+            $this->deleteBatch('emails', 'id', "SELECT e.id FROM {emails} e
                 WHERE e.banned=0 AND e.first_verified_at IS NULL AND e.registered=0 AND e.note=''
                 AND NOT EXISTS(SELECT 1 FROM {browser_grants} g WHERE g.email_id=e.id)
-                AND NOT EXISTS(SELECT 1 FROM {challenges} c WHERE c.email_id=e.id) LIMIT 300)");
+                AND NOT EXISTS(SELECT 1 FROM {challenges} c WHERE c.email_id=e.id) LIMIT 300");
         });
+    }
+
+    private function deleteBatch(string $table, string $key, string $batch, array $params = []): void
+    {
+        if ($this->mysql) {
+            // LIMIT cannot appear directly in a MariaDB IN subquery.
+            $batch = "SELECT $key FROM ($batch) AS batch";
+        }
+        $this->sql("DELETE FROM {{$table}} WHERE $key IN ($batch)", $params);
     }
 
     public function testSlot(): bool
@@ -396,6 +511,15 @@ final class Storage
 
     private function stamp(string $name, int $now, int $interval): bool
     {
+        if ($this->mysql) {
+            // The caller already holds the writer lock across the read and write.
+            $previous = $this->sql('SELECT value FROM {meta} WHERE name=?', [$name])->fetchColumn();
+            if ($previous !== false && $previous > $now - $interval) {
+                return false;
+            }
+            $this->sql('REPLACE INTO {meta} (name,value) VALUES (?,?)', [$name, $now]);
+            return true;
+        }
         return $this->sql('INSERT INTO {meta} (name,value) VALUES (?,?) ON CONFLICT(name)
             DO UPDATE SET value=excluded.value WHERE value <= ?', [$name, $now, $now - $interval])->rowCount() === 1;
     }
@@ -413,8 +537,12 @@ final class Storage
 
     public function note(string $email, string $text): void
     {
-        $this->sql('INSERT INTO {emails} (email,note,registered) VALUES (?,?,1) ON CONFLICT(email) DO UPDATE SET note=excluded.note,registered=1',
-            [$email, $text]);
+        $this->write(function () use ($email, $text): void {
+            $upsert = $this->mysql
+                ? 'ON DUPLICATE KEY UPDATE note=VALUES(note),registered=1'
+                : 'ON CONFLICT(email) DO UPDATE SET note=excluded.note,registered=1';
+            $this->sql('INSERT INTO {emails} (email,note,registered) VALUES (?,?,1) ' . $upsert, [$email, $text]);
+        });
     }
 
     public function overview(Settings $settings): array
@@ -459,7 +587,7 @@ final class Storage
         }
         return $this->sql("SELECT e.email,e.note,e.first_verified_at,e.last_verified_at,e.banned,
             (SELECT count(*) FROM {browser_grants} g WHERE g.email_id=e.id AND g.revoked_at IS NULL AND g.expires_at>?) AS grants
-            FROM {emails} e WHERE e.email LIKE ? ESCAPE '!' AND (
+            FROM {emails} e WHERE LOWER(e.email) LIKE LOWER(?) ESCAPE '!' AND (
                 ?='' OR (?='banned' AND e.banned=1) OR (?='verified' AND e.banned=0 AND e.first_verified_at IS NOT NULL)
                 OR (?='unknown' AND e.banned=0 AND e.first_verified_at IS NULL))
             ORDER BY e.id DESC LIMIT 31 OFFSET $offset", [time(), $search, $filter, $filter, $filter, $filter])->fetchAll();
@@ -480,7 +608,8 @@ final class Storage
 
     private function sql(string $sql, array $params = []): \PDOStatement
     {
-        $query = preg_replace('/\{([a-z_]+)\}/', '"' . $this->prefix . '$1"', $sql);
+        $quote = $this->mysql ? '`' : '"';
+        $query = preg_replace('/\{([a-z_]+)\}/', $quote . $this->prefix . '$1' . $quote, $sql);
         $statement = $this->pdo->prepare($query);
         $statement->execute($params);
         return $statement;
@@ -488,6 +617,23 @@ final class Storage
 
     private function write(callable $operation): mixed
     {
+        if ($this->mysql) {
+            $this->pdo->beginTransaction();
+            try {
+                // Acquire the stable row before any consistent read of business state.
+                if ($this->sql("SELECT value FROM {meta} WHERE name='writer' FOR UPDATE WAIT 2")->fetchColumn() === false) {
+                    throw new RuntimeException('NekoMailVerify writer lock is unavailable');
+                }
+                $result = $operation();
+                $this->pdo->commit();
+                return $result;
+            } catch (Throwable $error) {
+                if ($this->pdo->inTransaction()) {
+                    $this->pdo->rollBack();
+                }
+                throw $error;
+            }
+        }
         // SQLite takes the write reservation before any state read.
         $this->pdo->exec('BEGIN IMMEDIATE');
         try {

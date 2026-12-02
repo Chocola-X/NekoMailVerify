@@ -1,5 +1,7 @@
 # M6 性能记录
 
+0.9.6-preview 增补了 MariaDB 的热路径 A/B 访问与业务 SQL 计数。环境、样本和测量边界见 [MariaDB 兼容实测](MARIADB_COMPATIBILITY.md)。
+
 环境为 Typecho 1.3.0、PDO SQLite 3.50.4、PHP 8.5.2，隔离回环。A/B 使用同一数据库和主题，真实后台停用及重新启用插件，保留原 CommentNotifier。PHP 多 worker 开发服务器实测，OPcache CLI 默认关闭。样本见 [原始测量](evidence/m6/performance.jsonl)。
 
 用 `python tests/instrument.py` 只在隔离产品副本观察 SQL 和索引加载，用 `python tests/performance.py` 执行。用 curl 采集页面 TTFB，每组 24 次，预热 3 次。PHP 请求侧通过 getrusage、hrtime、峰值已分配内存记录 CPU、wall time 和 SQL。评论阶段每组少量样本，评论延迟字段包含先发 Guard 的总链路。SQL 记录区分 Typecho 和插件。fixture 开启 4 个额外 PHP worker，部分请求也由父进程处理。

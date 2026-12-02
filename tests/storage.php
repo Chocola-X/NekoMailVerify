@@ -30,7 +30,7 @@ $pdo = new class ('sqlite::memory:') extends PDO {
 $store = new Storage($pdo, 'alternate_');
 $store->migrate();
 $store->migrate();
-check((int) $pdo->query("SELECT value FROM alternate_nmv_meta WHERE name='schema'")->fetchColumn() === 1,
+check((int) $pdo->query("SELECT value FROM alternate_nmv_meta WHERE name='schema'")->fetchColumn() === 4,
     'Alternate prefix and repeat migration');
 $store->setBan('Fixture@example.test', true, 100);
 check((int) $store->lookup('Fixture@example.test', null, 101)['banned'] === 1, 'Preemptive ban persists without grant');

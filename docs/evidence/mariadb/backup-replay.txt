@@ -1,0 +1,2 @@
+Backup clone: Typecho activated alongside EmailVerifyer, deactivated EmailVerifyer, cycled NekoMailVerify and retained its data.
+Verified backup clone comments, content, users and EmailVerifyer cache checksums unchanged.

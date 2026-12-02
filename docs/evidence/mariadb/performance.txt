@@ -1,0 +1,4 @@
+disabled guest: n=30 wall p50/p95 25.05/39.72 ms, NMV SQL execute=0
+enabled guest: n=30 wall p50/p95 25.04/41.17 ms, NMV SQL execute=0
+enabled authorized not due: n=30 wall p50/p95 16.66/50.41 ms, NMV SQL execute=0
+enabled authorized comment (Guard GET+POST): n=10 wall p50/p95 91.59/106.33 ms, NMV SQL execute=10

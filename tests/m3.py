@@ -1,19 +1,23 @@
-"""Isolated multi-worker HTTP, SQLite and SMTP confirmation test."""
+"""Isolated multi-worker HTTP, database and SMTP confirmation test."""
 from concurrent.futures import ThreadPoolExecutor
 import email
 from email import policy
 import http.cookiejar
 import json
+import os
 from pathlib import Path
 import re
 import secrets
 import sqlite3
+import subprocess
+from types import SimpleNamespace
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import HTTPCookieProcessor, HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 runtime = Path(__file__).parent / ".runtime"
-origin = "http://127.0.0.1:18660"
+mariadb = os.environ.get("NMV_TEST_MARIADB") == "1"
+origin = "http://127.0.0.1:18674" if mariadb else "http://127.0.0.1:18660"
 post = "/archives/1/comment"
 confirm = "/neko-mail-verify-confirm"
 
@@ -49,12 +53,12 @@ def prepare():
     admin = http.cookiejar.CookieJar()
     code, page, _ = call("/admin/login.php", admin)
     assert code == 200
-    action = re.search(r'<form action="http://127\.0\.0\.1:18660([^"]+)"', page)[1]
+    action = re.search(r'<form action="' + re.escape(origin) + r'([^"]+)"', page)[1]
     assert call(action, admin, {"name": "fixtureadmin", "password": "fixture-admin-password"},
                 headers={"Referer": origin + "/admin/login.php"})[0] == 302
     code, page, _ = call("/admin/plugins.php", admin)
     assert code == 200
-    activation = re.search(r'href="http://127\.0\.0\.1:18660([^"]*[?&]activate=NekoMailVerify[^"]*)"', page)
+    activation = re.search(r'href="' + re.escape(origin) + r'([^"]*[?&]activate=NekoMailVerify[^"]*)"', page)
     if activation:
         assert call(activation[1], admin, headers={"Referer": origin + "/admin/plugins.php"})[0] == 302
     settings = {"smtpHost": "127.0.0.1", "smtpPort": 18663, "smtpUser": "fixture",
@@ -65,7 +69,25 @@ def prepare():
         db.execute("DELETE FROM typecho_nmv_send_events")
 
 
-db = sqlite3.connect(runtime / "site/usr/fixture.db")
+class MariaDbFixture:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        pass
+
+    @staticmethod
+    def execute(sql, params=()):
+        output = subprocess.check_output(
+            ["php", "-d", "extension=pdo_mysql", "-d", "extension=mysqli",
+             str(Path(__file__).with_name("mariadb-fixture.php")), "sql"],
+            input=json.dumps([sql, params]), text=True,
+        )
+        # The fixture's own statements use autocommit; PHP workers get fresh connections.
+        return SimpleNamespace(fetchone=lambda: tuple(json.loads(output)))
+
+
+db = MariaDbFixture() if mariadb else sqlite3.connect(runtime / "site/usr/fixture.db")
 prepare()
 desktop, phone = http.cookiejar.CookieJar(), http.cookiejar.CookieJar()
 address = "fixture-" + secrets.token_hex(5) + "@example.test"
@@ -79,7 +101,7 @@ assert len(set(runtime.glob("fixture-mail-*.eml")) - mail_files) == 1
 mime = email.message_from_bytes((set(runtime.glob("fixture-mail-*.eml")) - mail_files).pop().read_bytes(), policy=policy.default)
 body = mime.get_body(preferencelist=("plain",)).get_content()
 assert "若非本人申请" in body
-token = re.search(r"http://127\.0\.0\.1:18660/neko-mail-verify-confirm#([a-f0-9]{64})", body)[1]
+token = re.search(re.escape(origin) + r"/neko-mail-verify-confirm#([a-f0-9]{64})", body)[1]
 assert db.execute("SELECT count(*) FROM typecho_comments").fetchone()[0] == start_rows
 print("SMTP captured one real multipart message and 403 stored host-only browser cookie")
 
@@ -112,7 +134,9 @@ assert sum(code == 403 and "验证邮件已发送" in message for code, message,
 assert comment(address, phone)[0] == 403
 assert db.execute("SELECT count(*) FROM typecho_nmv_send_events").fetchone()[0] == 2
 assert db.execute("SELECT count(*) FROM typecho_comments").fetchone()[0] == start_rows + 1
-print("Concurrent per-network limits enforced, exactly one manually resent comment inserted")
+assert db.execute("SELECT parent,status FROM typecho_comments WHERE mail=? ORDER BY coid DESC LIMIT 1",
+                  (address,)).fetchone() == (1, "waiting")
+print("Concurrent per-network limits enforced, manually resent comment entered moderation as a reply")
 
 settings = json.loads(db.execute("SELECT value FROM typecho_options WHERE name='plugin:NekoMailVerify'").fetchone()[0])
 with db:
