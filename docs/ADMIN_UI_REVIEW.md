@@ -25,3 +25,9 @@ Typecho 的原生容器使用 flex，直接放入的标题、标签、筛选器�
 在 900 px 起，域名策略占左列，查询和内置名单在右列；维护为两列两行。窄屏按阅读顺序保持单列。Chromium 在 1280 px 和 390 px 验证卡片坐标、零横向溢出，以及四个域名字段和两个维护字段贴合卡片的内容宽度。
 
 [桌面域名](evidence/desktop-columns/1280-domains.png) · [桌面维护](evidence/desktop-columns/1280-tools.png) · [移动域名](evidence/desktop-columns/390-domains.png) · [移动维护](evidence/desktop-columns/390-tools.png)
+
+## 0.9.4-preview 轻量确认页
+
+确认页借用 NekoEcho 评论卡片的奶油色、粉色边框、棕色按钮和圆角。桌面和移动端均使用内联样式和系统字体。Chromium 复测从邮件链接进入、主动确认、桌面手动重试和重复链接拒绝。确认页未发起文档之外的资源请求。
+
+[桌面确认](evidence/confirmation-style/confirm-desktop.png) · [手机确认](evidence/confirmation-style/confirm-mobile.png) · [成功](evidence/confirmation-style/confirm-success.png) · [无效链接](evidence/confirmation-style/confirm-invalid.png) · [浏览器网络记录](evidence/confirmation-style/browser.json)
