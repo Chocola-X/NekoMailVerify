@@ -1,4 +1,4 @@
-# 0.9.1-preview 交付清单
+# 0.9.2-preview 交付清单
 
 - [x] 插件独立目录、Typecho 生命周期、源码、README 和 CHANGELOG。
 - [x] PHPMailer v7.3.0 源码及 LGPL 2.1 许可证，隔离命名空间。

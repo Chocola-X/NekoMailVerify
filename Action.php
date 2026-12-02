@@ -12,6 +12,7 @@ use Typecho\Widget\Exception;
 use Widget\ActionInterface;
 use Widget\Notice;
 use Widget\Options;
+use Widget\Plugins\Edit;
 use Widget\Security;
 use Widget\User;
 
@@ -76,6 +77,16 @@ final class Action extends Widget implements ActionInterface
                 case 'domain_update':
                     EmailPolicy::update();
                     break;
+                case 'domain_policy':
+                    $policy = array_intersect_key($_POST, array_flip(Settings::DOMAIN_KEYS));
+                    if (count($policy) !== count(Settings::DOMAIN_KEYS)) {
+                        throw new InvalidArgumentException('Missing domain policy fields');
+                    }
+                    $settings = new Settings(array_replace($settings->values, $policy));
+                    Edit::configPlugin(Plugin::NAME, $settings->values);
+                    $subject = '内置名单' . ($settings->values['useBuiltInDomains'] === '1' ? '启用' : '停用');
+                    $notice = '域名策略已保存。';
+                    break;
                 case 'smtp_password':
                     $store->setSecret(self::field('smtpPassword', 512));
                     $notice = 'SMTP 密码设置已保存。';
@@ -109,7 +120,11 @@ final class Action extends Widget implements ActionInterface
             throw new Exception('暂时无法完成管理操作，原名单保留。', 503);
         }
 
-        $this->response->redirect(Common::url('extending.php?panel=' . rawurlencode(Plugin::PANEL), Options::alloc()->adminUrl));
+        $query = ['panel' => Plugin::PANEL];
+        if (in_array($operation, ['domain_policy', 'domain_update'], true)) {
+            $query['tab'] = 'domains';
+        }
+        $this->response->redirect(Common::url('extending.php?' . http_build_query($query), Options::alloc()->adminUrl));
     }
 
     private static function changeEmail(Storage $store, Settings $settings, string $email, string $operation): void

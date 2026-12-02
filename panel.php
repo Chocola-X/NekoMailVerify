@@ -94,7 +94,26 @@ include 'menu.php';
         <p class="nmv-muted">SMTP 接受和邮箱确认分别计数。拦截按全站每分钟最多一条采样。</p>
     </section>
     <?php elseif ($tab === 'domains'): ?>
-    <div class="nmv-grid">
+    <div class="nmv-stack">
+        <section class="nmv-card nmv-policy">
+            <h3>域名策略</h3>
+            <?php $formStart('domain_policy'); ?>
+            <label class="nmv-field">内置临时邮箱黑名单
+                <select name="useBuiltInDomains">
+                    <option value="1"<?= $settings->values['useBuiltInDomains'] === '1' ? ' selected' : '' ?>>启用</option>
+                    <option value="0"<?= $settings->values['useBuiltInDomains'] === '0' ? ' selected' : '' ?>>停用</option>
+                </select>
+            </label>
+            <label class="nmv-field">自定义域名黑名单
+                <textarea name="blockedDomains" rows="6" maxlength="65536" spellcheck="false"><?= $escape($settings->values['blockedDomains']) ?></textarea>
+                <span class="nmv-muted">每行填写一个域名，包含其子域名。停用内置名单后，自定义黑名单仍然生效。</span>
+            </label>
+            <label class="nmv-field">自定义域名白名单
+                <textarea name="allowedDomains" rows="4" maxlength="65536" spellcheck="false"><?= $escape($settings->values['allowedDomains']) ?></textarea>
+                <span class="nmv-muted">仅豁免内置名单中的域名。自定义黑名单优先，邮箱仍需验证。</span>
+            </label>
+            <?php $formEnd('保存域名策略'); ?>
+        </section>
         <section class="nmv-card">
             <h3>查询域名</h3>
             <form class="nmv-form" method="get" action="<?= $escape($panelUrl) ?>">
@@ -113,12 +132,12 @@ include 'menu.php';
             <p><?= (int) $list['count'] ?> 条，更新于 <?= $escape($date($list['updatedAt'])) ?>。</p>
             <p>来源 <code><?= $escape($list['source']) ?></code></p>
             <p>SHA-256 <code class="nmv-hash"><?= $escape($list['sha256']) ?></code></p>
-            <p class="nmv-muted">自定义黑白名单在插件设置中维护。</p>
+            <p class="nmv-muted">当前策略<?= $settings->values['useBuiltInDomains'] === '1' ? '启用' : '停用' ?>内置名单。</p>
             <?php $formStart('domain_update'); $formEnd('从固定上游更新'); ?>
         </section>
     </div>
     <?php elseif ($tab === 'tools'): ?>
-    <div class="nmv-grid">
+    <div class="nmv-stack">
         <section class="nmv-card">
             <h3>SMTP 密码</h3>
             <p class="nmv-muted">保存空值可清除本地存储的密码。定义了 NMV_SMTP_PASSWORD 时以配置文件为准。</p>

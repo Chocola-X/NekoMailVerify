@@ -56,7 +56,7 @@ final class Confirm extends Widget implements ActionInterface
                 require_once __DIR__ . '/src/Storage.php';
                 $settings = Settings::current();
                 // Parse policy before acquiring the SQLite write reservation.
-                EmailPolicy::builtIn();
+                $settings->builtInDomains();
                 $store = Storage::open();
                 $email = $store->confirm(hash('sha256', $_POST['token']), $settings);
                 if ($email !== null) {

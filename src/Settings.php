@@ -51,6 +51,7 @@ final class Settings
     public readonly array $values;
     public readonly array $blocked;
     public readonly array $allowed;
+    public const DOMAIN_KEYS = ['useBuiltInDomains', 'blockedDomains', 'allowedDomains'];
 
     public function __construct(array $settings)
     {
@@ -86,6 +87,11 @@ final class Settings
         if (!in_array($values['smtpSecurity'], ['tls', 'ssl'], true)) {
             throw new InvalidArgumentException('Invalid SMTP security mode');
         }
+        $builtIn = $settings['useBuiltInDomains'] ?? '1';
+        if (!in_array($builtIn, ['0', '1'], true)) {
+            throw new InvalidArgumentException('Invalid built-in domain policy switch');
+        }
+        $values['useBuiltInDomains'] = $builtIn;
         foreach (['blockedDomains', 'allowedDomains'] as $key) {
             $list = $settings[$key] ?? '';
             if (!is_string($list)) {
@@ -105,6 +111,11 @@ final class Settings
 
     public function allows(string $email): bool
     {
-        return EmailPolicy::allows($email, $this->blocked, $this->allowed, EmailPolicy::builtIn());
+        return EmailPolicy::allows($email, $this->blocked, $this->allowed, $this->builtInDomains());
+    }
+
+    public function builtInDomains(): array
+    {
+        return $this->values['useBuiltInDomains'] === '1' ? EmailPolicy::builtIn() : [];
     }
 }

@@ -6,6 +6,7 @@ namespace TypechoPlugin\NekoMailVerify;
 
 use InvalidArgumentException;
 use Throwable;
+use Typecho\Common;
 use Typecho\Cookie;
 use Typecho\Plugin as Hooks;
 use Typecho\Plugin\Exception as PluginException;
@@ -13,7 +14,7 @@ use Typecho\Plugin\PluginInterface;
 use Typecho\Request;
 use Typecho\Widget\Exception;
 use Typecho\Widget\Helper\Form;
-use Typecho\Widget\Helper\Form\Element\Textarea;
+use Typecho\Widget\Helper\Form\Element\Hidden;
 use Typecho\Widget\Helper\Form\Element\Select;
 use Typecho\Widget\Helper\Form\Element\Text;
 use Typecho\Widget\Helper\Layout;
@@ -33,7 +34,7 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
  * @package NekoMailVerify
  * @author GTX690战术核显卡导弹
  * @link https://www.nekopara.uk
- * @version 0.9.1-preview
+ * @version 0.9.2-preview
  * @dependence 1.3.0
  */
 final class Plugin implements PluginInterface
@@ -100,9 +101,12 @@ final class Plugin implements PluginInterface
             }
             $form->addInput(new Text($key, null, (string) $default, $label, "{$min}–{$max}"));
         }
-        $heading('域名策略');
-        $form->addInput(new Textarea('blockedDomains', null, '', '域名黑名单', '用换行分隔域名。包含指定域名的子域名。'));
-        $form->addInput(new Textarea('allowedDomains', null, '', '域名白名单', '用换行分隔域名。仅豁免内置临时邮箱名单。'));
+        $domains = Common::url('extending.php?' . http_build_query(['panel' => self::PANEL, 'tab' => 'domains']), Options::alloc()->adminUrl);
+        $form->addItem((new Layout('p'))->html('<a href="' . htmlspecialchars($domains, ENT_QUOTES, 'UTF-8') . '">管理域名策略</a>'));
+        // Typecho populates an input for each stored plugin option.
+        foreach (Settings::DOMAIN_KEYS as $key) {
+            $form->addInput(new Hidden($key, null, $key === 'useBuiltInDomains' ? '1' : ''));
+        }
     }
 
     public static function configCheck(array $settings): void
@@ -113,7 +117,7 @@ final class Plugin implements PluginInterface
         require_once __DIR__ . '/src/EmailPolicy.php';
         require_once __DIR__ . '/src/Settings.php';
         try {
-            new Settings($settings);
+            new Settings(array_diff_key($settings, array_flip(Settings::DOMAIN_KEYS)));
         } catch (InvalidArgumentException) {
             throw new PluginException(_t('请检查域名、SMTP 参数和额度设置范围。'));
         }
@@ -126,9 +130,13 @@ final class Plugin implements PluginInterface
     public static function configHandle(array $settings, bool $isInit): void
     {
         require_once __DIR__ . '/src/Storage.php';
-        $store = Storage::open();
+        require_once __DIR__ . '/src/Settings.php';
         if ($isInit) {
-            $settings = $store->savedOptions() + $settings;
+            $settings = Storage::open()->savedOptions() + $settings;
+        } else {
+            $current = Options::alloc()->plugin(self::NAME)->toArray();
+            $keys = array_flip(Settings::DOMAIN_KEYS);
+            $settings = array_intersect_key($current, $keys) + array_diff_key($settings, $keys);
         }
         Edit::configPlugin(self::NAME, $settings);
     }

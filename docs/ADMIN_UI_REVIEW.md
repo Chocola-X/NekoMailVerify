@@ -13,3 +13,9 @@ Typecho 的原生容器使用 flex，直接放入的标题、标签、筛选器�
 逐页覆盖总览、邮箱正常/封禁/空状态、浏览器授权、域名查询、SMTP 错误日志、维护、基础设置、确认页和插件清单。各页截图时检测页面无横向溢出。浏览器实际登记备注和封禁测试邮箱，验证了原生操作反馈与筛选结果。原后台 HTTP 回归脚本验证分页、CSRF、输入边界和通知兼容。
 
 重现时先准备隔离站并启用插件，再以该副本内已有有效授权的测试邮箱运行 `node tests/admin-shot.mjs <测试邮箱> after`。原始数据见 [视口记录](evidence/ui/viewport-checks.json) 和 [HTTP 回归](evidence/ui/regression.txt)。
+
+## 0.9.2-preview 域名与维护
+
+域名标签页可启停内置黑名单并维护自定义黑白名单，已有配置保留。两页已按纵向卡片排布。Chromium 在桌面与移动视口逐卡验证顺序及横向溢出。隔离 HTTP 测试覆盖管理员权限、无效输入、开关保存、子域名拦截及常规设置保存后的配置保留。
+
+[桌面域名](evidence/domain-policy/1280-domains.png) · [桌面维护](evidence/domain-policy/1280-tools.png) · [移动域名](evidence/domain-policy/390-domains.png) · [移动维护](evidence/domain-policy/390-tools.png) · [HTTP 复测](evidence/domain-policy/http.txt)

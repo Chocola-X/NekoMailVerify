@@ -29,7 +29,7 @@ final class Renewal
     public static function run(Browser $browser, string $cookie, string $hash, Storage $store, Settings $settings, int $now): void
     {
         // Parse the index before reserving the SQLite writer, including on renewal.
-        EmailPolicy::builtIn();
+        $settings->builtInDomains();
         $interval = $settings->values['renewDays'] * 86400;
         $expiry = $store->renew($hash, $now, $settings, $interval);
         $long = $expiry === null ? '0' : '1';

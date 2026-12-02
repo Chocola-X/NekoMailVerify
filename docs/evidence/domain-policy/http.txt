@@ -1,0 +1,8 @@
+SMTP captured one real multipart message and 403 stored host-only browser cookie
+Four concurrent duplicate applications reused pending challenge with one reservation
+GET/HEAD side-effect-free, origin/CSRF invalid rejected, concurrent token consumption exactly once, original browser only
+Concurrent per-network limits enforced, exactly one manually resent comment inserted
+Unreachable SMTP fails closed, reservation retained, authorized comments still work
+Disabled built-in policy; saved custom blocklist still blocked subdomains without allocating a send
+Native plugin settings save preserved the domain editor's switch and lists
+Re-enabled built-in policy; custom exceptions and clearing the custom list took effect

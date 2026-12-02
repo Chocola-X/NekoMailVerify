@@ -71,7 +71,7 @@ try {
             assert.ok(dimensions.page <= dimensions.viewport, `${name}: ${JSON.stringify(dimensions)}`);
         }
         const options = { format: 'png' };
-        if (name === 'settings') {
+        if (['settings', 'domains', 'tools'].includes(name)) {
             const { cssContentSize } = await cdp('Page.getLayoutMetrics');
             options.captureBeyondViewport = true;
             options.clip = { ...cssContentSize, scale: 1 };
@@ -85,6 +85,14 @@ try {
         for (const [name, target, content] of samples) {
             await cdp('Page.navigate', { url: target });
             await wait(`location.href === ${JSON.stringify(target)} && document.readyState === 'complete' && document.body?.textContent.includes(${JSON.stringify(content)})`);
+            if (phase === 'after' && ['domains', 'tools'].includes(name)) {
+                const cards = await js(`Array.from(document.querySelectorAll('.nmv-stack > .nmv-card'), card => {
+                    const { left, top, bottom } = card.getBoundingClientRect();
+                    return { left, top, bottom };
+                })`);
+                assert.equal(cards.length, name === 'domains' ? 3 : 4);
+                assert.ok(cards.every((card, i) => i === 0 || (card.left === cards[0].left && card.top >= cards[i - 1].bottom)));
+            }
             if (phase === 'after' && name === 'plugins') {
                 const author = await js(`document.querySelector('#plugin-NekoMailVerify a[href="https://www.nekopara.uk"]')?.textContent.trim()`);
                 assert.equal(author, 'GTX690战术核显卡导弹');
