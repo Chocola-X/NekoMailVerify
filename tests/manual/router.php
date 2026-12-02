@@ -13,6 +13,10 @@ if (preg_match('~(?:^|/)\.|\.(?:db|sqlite3?)(?:-(?:wal|shm|journal))?$|^/(?:conf
     http_response_code(404);
     return;
 }
+if ($path === '/admin' || $path === '/admin/') {
+    header('Location: /admin/index.php', true, 302);
+    return;
+}
 if ($path !== '/' && is_file($site . $path)) {
     return false;
 }
