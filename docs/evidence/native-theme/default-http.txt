@@ -1,0 +1,4 @@
+Missing native token HTTP 302
+Disabled native protection returned 403 with no mail reservation.
+Native draft cookie present: false
+Isolated probe reached native mail error, stored the browser cookie, confirmed via separate session, and accepted the original browser retry.

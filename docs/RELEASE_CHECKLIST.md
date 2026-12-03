@@ -1,4 +1,4 @@
-# 0.9.12-preview 交付清单
+# 0.9.13-preview 交付清单
 
 - [x] 插件独立目录、Typecho 生命周期、源码、README 和 CHANGELOG。
 - [x] PHPMailer v7.3.0 源码及 LGPL 2.1 许可证，隔离命名空间。
@@ -14,6 +14,7 @@
 - [x] 验证邮件仅保留 NekoEcho 信息卡片。实发邮件的 HTML 与纯文本确认链接一致。[邮件预览](evidence/visitor-audit/email.png)
 - [x] 浏览器授权默认显示全部，验证了邮箱筛选、单项撤销及访客 IP 的显示和搜索。管理员审计的访客 IP 留空。[SQLite HTTP](evidence/visitor-audit/sqlite-http.txt) · [MariaDB HTTP](evidence/visitor-audit/mariadb-http.txt) · [授权截图](evidence/visitor-audit/grants.png) · [日志截图](evidence/visitor-audit/logs.png) · [0.9.11 离线试装](evidence/visitor-audit/release.txt)
 - [x] 0.9.12-preview 在 SQLite 和 MariaDB 用真实 SMTP 复测同一 IP 下的两个独立会话可先后验证同一邮箱。待确认的新申请继续计入邮箱及 IP 限额，已确认的申请仍计入全站限额。[SQLite HTTP](evidence/verified-quota/sqlite-http.txt) · [MariaDB HTTP](evidence/verified-quota/mariadb-http.txt) · [SQLite 存储](evidence/verified-quota/sqlite-storage.txt) · [MariaDB 存储](evidence/verified-quota/mariadb-storage.txt) · [本版离线试装](evidence/verified-quota/release.txt)
+- [x] Typecho 1.3.0 默认主题使用原生表单、反垃圾保护和原生错误页。实测发信、跨会话确认及原浏览器重发入待审，缺令牌或关闭反垃圾保护时无发信预留。NekoEcho 既有评论流程独立复测。[原生主题](evidence/native-theme/default-http.txt) · [NekoEcho](evidence/native-theme/nekoecho-http.txt)
 - [ ] 负责人生产上线和旧插件处置决定。
 
 发行状态为可安装预览。SQLite 基线含批准版 NekoEcho 及直连 HTTPS。MariaDB 扩展实测 Typecho 1.3.0、PHP 8.5.2 和 MariaDB 12.0.2，细项及尚未验证的组合见兼容报告。正式站需启用固定 HTTPS URL 和正确 SMTP。正式部署由负责人决定。

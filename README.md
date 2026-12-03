@@ -5,7 +5,7 @@
 ## 安装与配置
 
 1. 备份 Typecho 数据库及网站配置。保持现有评论、主题 CommentGuard、评论清洗和审核。
-2. 同步使用通过门禁复测的 NekoEcho `assets/js/common.js`。它在取 Guard 前锁定同一表单的提交，并给 `NekoEcho:` 返回提示独占 5 秒。期间暂存后续评论结果。插件不会自动覆盖主题，独立补丁和对应基线见 [提示与 SMTP 实测](docs/COMMENT_FEEDBACK.md)。
+2. 使用 NekoEcho 时，同步使用通过门禁复测的 `assets/js/common.js`，保留 CommentGuard、评论清洗和五秒独占提示。[提示与 SMTP 实测](docs/COMMENT_FEEDBACK.md) 中提供独立主题补丁。使用 Typecho 默认主题时，启用后台的「开启反垃圾保护」，通过原生评论表单提交，验证提示显示在 Typecho 原生错误页。确认后返回原浏览器重新发送。原生错误页的草稿恢复取决于浏览器和主题。自行接管 AJAX 的主题需单独适配。
 3. 将 ZIP 解压到 `usr/plugins`，确保路径是 `usr/plugins/NekoMailVerify/Plugin.php`。SQLite 需要 PHP 的 `pdo_sqlite` 扩展。MariaDB 支持 Typecho 的 `Pdo_Mysql` 和 `Mysqli` 适配器，两者均需启用 `pdo_mysql`，并允许插件在当前库创建 InnoDB 表。SMTP TLS 需要 OpenSSL，在线更新需要 curl，Unicode 域名需要 intl。实测版本见 [MariaDB 兼容报告](docs/MARIADB_COMPATIBILITY.md)。
 4. 使用固定的 Typecho HTTPS 站点 URL，从该地址访问。启用插件，在插件设置配置 SMTP 主机、账户、发件地址和端口。587 选择 STARTTLS，465 选择隐式 TLS。服务器需使用有效的、主机名匹配的证书。在后台维护页保存密码，或以站点私密配置定义 `NMV_SMTP_PASSWORD`。密码字段不会回显。先向自己的管理员邮箱发测试邮件。
 5. 在隔离站确认真实邮件、重试、审核及通知均正常后，由负责人决定是否在正式站启用。现有 EmailVerifyer 若继续运行，其 Hunter 请求可独立发生；其停用或迁移由站点负责人决定。

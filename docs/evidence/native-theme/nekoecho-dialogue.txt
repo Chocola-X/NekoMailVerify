@@ -1,0 +1,95 @@
+{
+  "httpStatuses": [
+    403,
+    403,
+    302
+  ],
+  "secondFailureReachedBrowser": true,
+  "commentAcceptedIntoModeration": true,
+  "pendingGrace": 604800.8480980396,
+  "confirmedJustBeforeExpiry": true,
+  "originalBrowserUpgraded": true,
+  "firstDialogue": {
+    "now": 1805,
+    "until": 6158,
+    "rendered": "为防止邮箱被冒用，需要验证你能收信。验证邮件已发送",
+    "current": "为防止邮箱被冒用，需要验证你能收信。验证邮件已发送，请在 48 小时内打开邮件并点确认，再回到这个浏览器重新发送评论。确认后，这个浏览器可长期用此邮箱评论喵。",
+    "pending": false
+  },
+  "failureDialogue": {
+    "now": 1924,
+    "until": 6158,
+    "rendered": "为防止邮箱被冒用，需要验证你能收信。验证邮件已发送，请在 ",
+    "current": "为防止邮箱被冒用，需要验证你能收信。验证邮件已发送，请在 48 小时内打开邮件并点确认，再回到这个浏览器重新发送评论。确认后，这个浏览器可长期用此邮箱评论喵。",
+    "pending": false
+  },
+  "successDialogue": {
+    "now": 4701,
+    "until": 6158,
+    "rendered": "为防止邮箱被冒用，需要验证你能收信。验证邮件已发送，请在 48 小时内打开邮件并点确认，再回到这个浏览器重新发送评论。确认后，这个浏览器可长期用此邮箱评论喵。",
+    "current": "为防止邮箱被冒用，需要验证你能收信。验证邮件已发送，请在 48 小时内打开邮件并点确认，再回到这个浏览器重新发送评论。确认后，这个浏览器可长期用此邮箱评论喵。",
+    "pending": false
+  },
+  "afterHold": {
+    "now": 8214,
+    "until": 11158,
+    "rendered": "不支持当前邮箱域名，请换一个能长期收信的邮箱喵。",
+    "current": "不支持当前邮箱域名，请换一个能长期收信的邮箱喵。",
+    "pending": false
+  },
+  "completeDialogues": [
+    "为防止邮箱被冒用，需要验证你能收信。验证邮件已发送，请在 48 小时内打开邮件并点确认，再回到这个浏览器重新发送评论。确认后，这个浏览器可长期用此邮箱评论喵。",
+    "不支持当前邮箱域名，请换一个能长期收信的邮箱喵。",
+    "评论提交成功啦！这条评论正在等待审核喵～"
+  ],
+  "ordinaryDialogueRestored": true,
+  "oldArticleQueueClearedOnPjax": true
+}
+{
+  "desktop": [
+    {
+      "path": "/archives/1/comment",
+      "method": "GET"
+    },
+    {
+      "path": "/archives/1/comment",
+      "method": "POST"
+    },
+    {
+      "path": "/archives/1/comment",
+      "method": "GET"
+    },
+    {
+      "path": "/archives/1/comment",
+      "method": "POST"
+    },
+    {
+      "path": "/archives/1/comment",
+      "method": "GET"
+    },
+    {
+      "path": "/archives/1/comment",
+      "method": "POST"
+    },
+    {
+      "path": "/archives/1/",
+      "method": "GET"
+    },
+    {
+      "path": "/archives/1/",
+      "method": "GET"
+    }
+  ],
+  "mobile": [
+    {
+      "path": "/neko-mail-verify-confirm",
+      "method": "GET"
+    },
+    {
+      "path": "/neko-mail-verify-confirm",
+      "method": "POST"
+    }
+  ],
+  "mobileBrowserCredential": false,
+  "desktopManualRetrySucceeded": true
+}

@@ -34,7 +34,7 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
  * @package NekoMailVerify
  * @author GTX690战术核显卡导弹
  * @link https://www.nekopara.uk
- * @version 0.9.12-preview
+ * @version 0.9.13-preview
  * @dependence 1.3.0
  */
 final class Plugin implements PluginInterface
@@ -172,6 +172,8 @@ final class Plugin implements PluginInterface
             $accountId = $user->hasLogin() ? (int) $user->uid : 0;
             self::checkFlow($comment, $nekoEcho, $accountId);
             $email = EmailPolicy::normalize($comment['mail'] ?? null);
+        } catch (Exception $error) {
+            throw $error;
         } catch (InvalidArgumentException) {
             self::deny($nekoEcho, '请回到原评论表单，填好有效的邮箱地址再发送喵。');
         } catch (Throwable) {
@@ -198,7 +200,7 @@ final class Plugin implements PluginInterface
                 self::deny($nekoEcho, '不支持当前邮箱域名，请换一个能长期收信的邮箱喵。');
             }
             if (!$admin && empty($state['grant_id'])) {
-                self::requestVerification($email, $cookie, $store, $settings, new Browser($options));
+                self::requestVerification($email, $cookie, $store, $settings, new Browser($options), $nekoEcho);
             } elseif (!empty($state['grant_id']) && $browserHash !== null) {
                 self::renewAfterComment($cookie, $browserHash, $store, $settings, $options);
             }
@@ -258,16 +260,22 @@ final class Plugin implements PluginInterface
     private static function checkFlow(array $comment, bool $nekoEcho, int $accountId): void
     {
         $hooks = Hooks::export()['handles']['Widget_Feedback:comment'] ?? [];
-        if (!Request::getInstance()->isPost() || !$nekoEcho || end($hooks) !== self::CALLBACK
-            || !in_array('neko_filter_comment_submission', $hooks, true)
+        if (!Request::getInstance()->isPost() || end($hooks) !== self::CALLBACK
             || (int) ($comment['authorId'] ?? 0) !== $accountId
-            || ($accountId === 0 && (!empty($comment['authorId']) || !neko_comment_guard_enabled()))
             || !is_string($comment['text'] ?? null) || trim($comment['text']) === '') {
             throw new InvalidArgumentException('Unsupported or invalid comment flow');
         }
+        if ($nekoEcho) {
+            if (!in_array('neko_filter_comment_submission', $hooks, true)
+                || ($accountId === 0 && !neko_comment_guard_enabled())) {
+                throw new InvalidArgumentException('NekoEcho CommentGuard is unavailable');
+            }
+        } elseif (!Options::alloc()->commentsAntiSpam) {
+            throw new Exception('评论验证暂不可用，请联系站点管理员启用 Typecho 的反垃圾评论保护。', 403);
+        }
     }
 
-    private static function requestVerification(string $email, ?string $cookie, Storage $store, Settings $settings, Browser $browser): void
+    private static function requestVerification(string $email, ?string $cookie, Storage $store, Settings $settings, Browser $browser, bool $nekoEcho): void
     {
         $networkKey = bin2hex(Browser::network(Browser::visitorIp() ?? ''));
         $attempt = $store->reserve($email, $cookie, $networkKey, $settings);
@@ -307,10 +315,10 @@ final class Plugin implements PluginInterface
                 $limits = $store->rateLimits($email, $networkKey, $settings, time());
             } catch (Throwable) {
                 // The mail result still applies if current quota cannot be read.
-                self::deny(true, '验证邮件发送失败。这次已计入发送额度，请稍后回到原评论表单重试喵。');
+                self::deny($nekoEcho, '验证邮件发送失败。这次已计入发送额度，请稍后回到原评论表单重试喵。');
             }
         }
-        self::deny(true, match ($state) {
+        self::deny($nekoEcho, match ($state) {
             'sent' => $isNew
                 ? '为防止邮箱被冒用，需要验证你能收信。验证邮件已发送，请在 ' . $settings->values['tokenHours']
                     . ' 小时内打开邮件并点确认，再回到这个浏览器重新发送评论。确认后，这个浏览器可长期用此邮箱评论喵。'
@@ -353,6 +361,6 @@ final class Plugin implements PluginInterface
 
     private static function deny(bool $nekoEcho, string $message): never
     {
-        throw new Exception(($nekoEcho ? 'NekoEcho:' : '') . $message, 403);
+        throw new Exception($nekoEcho ? 'NekoEcho:' . $message : str_replace(['喵。', '啦。'], '。', $message), 403);
     }
 }
