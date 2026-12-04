@@ -53,7 +53,7 @@ with sqlite3.connect(work / "site/usr/manual.db") as db, sqlite3.connect(":memor
     try:
         desktop, confirmation = CookieJar(), CookieJar()
         code, body, _ = comment(desktop)
-        assert code == 403 and "验证邮件已发送" in body, (code, re.findall(r"NekoEcho:[^<]+", body))
+        assert code == 403 and "验证邮件发出去啦" in body, (code, re.findall(r"NekoEcho:[^<]+", body))
         assert db.execute("SELECT count(*) FROM typecho_comments").fetchone() == (1,)
         messages = json.loads(request(inbox + "/api/v1/messages")[1])["messages"]
         assert len(messages) == 1 and messages[0]["To"][0]["Address"] == recipient

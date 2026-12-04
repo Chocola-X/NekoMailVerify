@@ -33,7 +33,7 @@ try:
     assert comment(address, desktop)[0] == 302
     assert db.execute("SELECT status FROM typecho_comments WHERE mail=? ORDER BY coid DESC LIMIT 1", (address,)).fetchone() == ("waiting",)
     status, body, _ = comment("parent@example.test", http.cookiejar.CookieJar())
-    assert status == 403 and "验证邮件已发送" in body
+    assert status == 403 and "验证邮件发出去啦" in body
     print("Both legacy filters enabled in isolated Typecho without Hunter network credentials; existing history cannot bypass browser proof")
     for name in ("EmailVerifyer", "CommentFilter"):
         toggle(name, "deactivate")

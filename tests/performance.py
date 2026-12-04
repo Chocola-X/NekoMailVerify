@@ -109,7 +109,7 @@ try:
         slow_status, slow_body, _ = slow.result()
         slow_ms = (time.monotonic() - started) * 1000
         during = normal.result()
-    assert slow_status == 403 and "结果暂未确认" in slow_body, (slow_status, slow_ms)
+    assert slow_status == 403 and "还不确定邮件有没有发出去" in slow_body, (slow_status, slow_ms)
     rows = tail(start)
     show("slow unknown SMTP", [r for r in rows if r["method"] == "POST"], [slow_ms])
     show("guest while SMTP occupies worker", [r for r in rows if r["path"] == "/"], during)

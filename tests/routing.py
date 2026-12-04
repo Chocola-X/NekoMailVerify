@@ -29,7 +29,7 @@ try:
     assert db.execute("SELECT count(*) FROM typecho_nmv_send_events").fetchone()[0] == original_reservations
     jar = http.cookiejar.CookieJar()
     status, body, _ = call(root + "comment", jar, form, headers={**headers, "X-Forwarded-For": "192.0.2.1"})
-    assert status == 403 and "验证邮件已发送" in body, (status, re.findall(r"NekoEcho:[^<]+", body))
+    assert status == 403 and "验证邮件发出去啦" in body, (status, re.findall(r"NekoEcho:[^<]+", body))
     cookie = next(cookie for cookie in jar if cookie.name.endswith("nmv_browser"))
     assert cookie.path == "/nmv-sub/"
     assert db.execute("SELECT network FROM typecho_nmv_send_events WHERE email=?", (form["mail"],)).fetchone() == ("7f000001",)

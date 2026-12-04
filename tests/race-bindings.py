@@ -29,7 +29,7 @@ def pending(tag):
     mailbox = "multi-" + tag + "-" + secrets.token_hex(4) + "@example.test"
     snapshot = set(runtime.glob("fixture-mail-*.eml"))
     status, body, _ = comment(mailbox, desktop)
-    assert status == 403 and "验证邮件已发送" in body
+    assert status == 403 and "验证邮件发出去啦" in body
     for path in set(runtime.glob("fixture-mail-*.eml")) - snapshot:
         msg = message_from_bytes(path.read_bytes(), policy=policy.default)
         if str(msg["To"]) == mailbox:

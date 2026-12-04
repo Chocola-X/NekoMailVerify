@@ -34,7 +34,7 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
  * @package NekoMailVerify
  * @author GTX690战术核显卡导弹
  * @link https://www.nekopara.uk
- * @version 0.9.16-preview
+ * @version 0.9.17-preview
  * @dependence 1.3.0
  */
 final class Plugin implements PluginInterface
@@ -46,6 +46,9 @@ final class Plugin implements PluginInterface
     public const ADMIN_PATH = '/neko-mail-verify-admin';
 
     private const CALLBACK = self::class . '::beforeComment';
+    private const NEKO_UNAVAILABLE = '唔，巧克力暂时没法确认你能不能留言。请过一会儿再试哦。';
+    private const NEKO_BANNED = '唔，这个邮箱现在不能在这里留言。';
+    private const NEKO_MAIL_FAILED = '呜，验证邮件没发出去。这次还是算一次发送。';
 
     public static function activate()
     {
@@ -176,9 +179,9 @@ final class Plugin implements PluginInterface
         } catch (Exception $error) {
             throw $error;
         } catch (InvalidArgumentException) {
-            self::deny($nekoEcho, '请回到原评论表单，填好有效的邮箱地址再发送喵。', '请返回评论页，填写有效的邮箱地址后重新提交。');
+            self::deny($nekoEcho, '邮箱地址好像没填对呢。检查一下，再发一次吧！', '请返回评论页，填写有效的邮箱地址后重新提交。');
         } catch (Throwable) {
-            self::deny($nekoEcho, '暂时无法确认评论权限，请稍后再试喵。', '暂时无法检查评论权限。请稍后重试。');
+            self::deny($nekoEcho, self::NEKO_UNAVAILABLE, '暂时无法检查评论权限。请稍后重试。');
         }
 
         try {
@@ -192,13 +195,13 @@ final class Plugin implements PluginInterface
                 if (!$admin) {
                     self::record($store, $settings, 'blocked', 'banned', $email);
                 }
-                self::deny($nekoEcho, '当前邮箱没有评论权限喵。', '此邮箱无法发表评论。');
+                self::deny($nekoEcho, self::NEKO_BANNED, '此邮箱无法发表评论。');
             }
             if (!$settings->allows($email)) {
                 if (!$admin) {
                     self::record($store, $settings, 'blocked', 'domain', $email);
                 }
-                self::deny($nekoEcho, '不支持当前邮箱域名，请换一个能长期收信的邮箱喵。', '不支持此邮箱域名。请使用其他邮箱。');
+                self::deny($nekoEcho, '这个邮箱的域名在这里用不了哦。换个能长期收信的邮箱，再发一次吧！', '不支持此邮箱域名。请使用其他邮箱。');
             }
             if (!$admin && empty($state['grant_id'])) {
                 self::requestVerification($email, $cookie, $store, $settings, new Browser($options), $nekoEcho);
@@ -208,7 +211,7 @@ final class Plugin implements PluginInterface
         } catch (Exception $error) {
             throw $error;
         } catch (Throwable) {
-            self::deny($nekoEcho, '暂时无法确认评论权限，请稍后再试喵。', '暂时无法检查评论权限。请稍后重试。');
+            self::deny($nekoEcho, self::NEKO_UNAVAILABLE, '暂时无法检查评论权限。请稍后重试。');
         }
 
         return $comment;
@@ -316,7 +319,7 @@ final class Plugin implements PluginInterface
                 $limits = $store->rateLimits($email, $networkKey, $settings, time());
             } catch (Throwable) {
                 // The mail result still applies if current quota cannot be read.
-                self::deny($nekoEcho, '验证邮件发送失败。这次已计入发送额度，请稍后回到原评论表单重试喵。',
+                self::deny($nekoEcho, self::NEKO_MAIL_FAILED . '过一会儿再回来发评论吧。',
                     '验证邮件发送失败。本次已计入发送额度，请稍后重试。');
             }
         }
@@ -338,17 +341,17 @@ final class Plugin implements PluginInterface
         }
         throw new Exception('NekoEcho:' . match ($state) {
             'sent' => $isNew
-                ? '为防止邮箱被冒用，需要验证你能收信。验证邮件已发送，请在 ' . $settings->values['tokenHours']
-                    . ' 小时内打开邮件并点确认，再回到这个浏览器重新发送评论。确认后，这个浏览器可长期用此邮箱评论喵。'
-                : '验证邮件已发送过啦。请查看收件箱和垃圾邮件，确认后回到这个浏览器重新发送评论喵。',
+                ? '巧克力把验证邮件发出去啦！为了防止别人冒用你的邮箱，记得在 ' . $settings->values['tokenHours']
+                    . ' 小时内点邮件里的确认哦。然后用这个浏览器回来再发一次评论，以后这个浏览器就能继续用这个邮箱留言啦！'
+                : '巧克力已经发过验证邮件啦。收件箱里没看到的话，也看看垃圾邮件哦。点确认后，用这个浏览器回来再发一次评论～',
             'limited' => self::limitMessage($limits),
-            'banned' => '当前邮箱没有评论权限喵。',
-            'busy' => '邮件服务正忙，这次没有占用发送额度。请稍等片刻，再从这里发送评论喵。',
-            'failed' => '验证邮件发送失败，这次已计入发送额度。'
-                . ($limits ? self::limitMessage($limits) : '目前还有额度，可回到这里再次发送评论来申请喵。'),
-            'unknown' => '验证邮件的发送结果暂未确认，这次已计入发送额度。请先查收件箱和垃圾邮件，有邮件就用原链接确认。链接有效期间不会重发喵。',
-            'reserved', 'sending' => '验证邮件正在发送，请稍候并留意收件箱。这次申请正在处理，重复提交也不会再发一封喵。',
-            default => '暂时无法确认评论权限，请稍后再试喵。',
+            'banned' => self::NEKO_BANNED,
+            'busy' => '唔，发邮件这边正忙呢。这次没用掉发送次数，等一下再回来发评论吧。',
+            'failed' => self::NEKO_MAIL_FAILED
+                . ($limits ? self::limitMessage($limits) : '现在还有发送次数，可以回来再发一次评论哦。'),
+            'unknown' => '唔，巧克力还不确定邮件有没有发出去。这次还是算一次发送。先看看收件箱和垃圾邮件吧，收到了就点原来的链接确认。链接到期前不会再发哦。',
+            'reserved', 'sending' => '巧克力正在发验证邮件呢，请等一下喵～ 留意收件箱，再点发送也不会多发一封哦。',
+            default => self::NEKO_UNAVAILABLE,
         }, 403);
     }
 
@@ -365,9 +368,10 @@ final class Plugin implements PluginInterface
                 $minutes %= $unit;
             }
         }
-        $message = $scopes . '的验证邮件发送次数已达上限。';
-        $wait = '约 ' . rtrim($duration) . '后';
-        return $message . ($nekoEcho ? '按当前额度，' . $wait . '可回到这里重新发送评论喵。' : $wait . '可重试。');
+        $duration = rtrim($duration);
+        return $nekoEcho
+            ? $scopes . "的验证邮件发送次数用完啦。大约 {$duration}后可以回来再发一次评论哦。"
+            : $scopes . "的验证邮件发送次数已达上限。约 {$duration}后可重试。";
     }
 
     public static function record(Storage $store, Settings $settings, string $category, string $state, string $subject): void

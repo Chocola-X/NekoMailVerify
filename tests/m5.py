@@ -93,7 +93,7 @@ with db:
     db.execute("DELETE FROM typecho_nmv_meta WHERE name='sample_blocked'")
 for _ in range(12):
     status, message, _ = comment("blocked-flood@example.test", http.cookiejar.CookieJar())
-    assert status == 403 and "已达上限" in message
+    assert status == 403 and "发送次数用完啦" in message
 assert db.execute("SELECT count(*) FROM typecho_nmv_logs WHERE category='blocked' AND created_at>?", (now,)).fetchone()[0] <= 1
 assert db.execute("SELECT subject,visitor_ip FROM typecho_nmv_logs WHERE category='blocked' ORDER BY id DESC LIMIT 1").fetchone() == ("blocked-flood@example.test", "127.0.0.1")
 print("Independent age/count retention, security quotas preserved and sampled flood bounded")

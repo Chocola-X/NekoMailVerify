@@ -131,10 +131,10 @@ assert_post("random bearer", 403, cookie=secrets.token_hex(32), marker="需要�
 assert_post("authorized address, domain case normalized", 302, "Fixture@EXAMPLE.test", bearing)
 assert_post("local part case preserved", 403, "fixture@example.test", bearing)
 assert_post("same browser different email", 403, "Other@example.test", bearing)
-assert_post("blocked disposable domain", 403, "Fixture@sub.mailinator.com", bearing, marker="不支持当前邮箱域名")
+assert_post("blocked disposable domain", 403, "Fixture@sub.mailinator.com", bearing, marker="邮箱的域名在这里用不了")
 original_options = db.execute("SELECT value FROM typecho_options WHERE name='plugin:NekoMailVerify'").fetchone()[0]
 try:
-    for blocked, expected_message in [("", "需要先验证邮箱"), ("mailinator.com", "不支持当前邮箱域名")]:
+    for blocked, expected_message in [("", "需要先验证邮箱"), ("mailinator.com", "邮箱的域名在这里用不了")]:
         with db:
             db.execute("UPDATE typecho_options SET value=? WHERE name='plugin:NekoMailVerify'",
                        (json.dumps({"allowedDomains": "mailinator.com", "blockedDomains": blocked}),))
@@ -157,7 +157,7 @@ assert_post("other browser still allowed", 302, cookie=other_bearing)
 assert db.execute("SELECT state FROM typecho_nmv_challenges WHERE browser_hash=?", (hashes[0],)).fetchone() == ("cancelled",)
 assert db.execute("SELECT state FROM typecho_nmv_challenges WHERE browser_hash=?", (hashes[1],)).fetchone() == ("sent",)
 mutation("ban", 302, jar=admin)
-assert_post("banned despite other browser grant", 403, cookie=other_bearing, marker="没有评论权限")
+assert_post("banned despite other browser grant", 403, cookie=other_bearing, marker="不能在这里留言")
 mutation("unban", 302, jar=admin)
 assert_post("unban does not revive grant", 403, cookie=other_bearing)
 assert db.execute("SELECT count(*) FROM typecho_nmv_challenges WHERE state='cancelled'").fetchone() == (2,)

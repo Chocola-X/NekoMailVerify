@@ -113,6 +113,7 @@ async function reviewMessages() {
             throw new Error(`${key}: ${JSON.stringify(await tab.js(dialogueState))}`, { cause: error });
         });
         assert.equal(message.endsWith('…'), false, 'The theme truncated the prompt');
+        assert.equal(await tab.js("document.querySelector('.dialogue-name').textContent.trim()"), 'Chocola');
         assert.equal(await tab.js("document.querySelector('[data-neko-comment-submit]').disabled"), false);
         results[key] = message;
         if (screenshots) await snap(tab, `message-${key}.png`);
@@ -123,9 +124,10 @@ async function reviewMessages() {
         clear();
         setting(base);
         await submit(desktop, mailbox('sent'));
-        assert.match(await expect(desktop, 'first', '验证邮件已发送'), /这个浏览器可长期/);
+        assert.match(await expect(desktop, 'first', '验证邮件发出去啦'),
+            /防止别人冒用你的邮箱.*48 小时内点邮件里的确认.*用这个浏览器回来再发一次评论.*继续用这个邮箱留言/);
         await submit(desktop, mailbox('sent'));
-        await expect(desktop, 'pending', '验证邮件已发送过');
+        await expect(desktop, 'pending', '已经发过验证邮件');
 
         for (const [key, patch, bookedEmail, network, phrase] of [
             ['email', {emailCount: 1}, mailbox('email'), 'c0000201', '此邮箱'],
@@ -146,22 +148,22 @@ async function reviewMessages() {
         clear();
         setting({ ...base, smtpPort: 18664, emailCount: 1 });
         await submit(desktop, mailbox('failed'));
-        assert.match(await expect(desktop, 'failed', '已计入发送额度'), /此邮箱.*后可/);
+        assert.match(await expect(desktop, 'failed', '还是算一次发送'), /此邮箱.*后可/);
         setting({ ...base, smtpPort: 18664 });
         await submit(desktop, mailbox('failed-available'));
-        await expect(desktop, 'failed-available', '目前还有额度');
+        await expect(desktop, 'failed-available', '现在还有发送次数');
         await submit(desktop, 'fixture@mailinator.com');
-        await expect(desktop, 'domain', '不支持当前邮箱域名');
+        await expect(desktop, 'domain', '邮箱的域名在这里用不了');
         sql(`INSERT INTO typecho_nmv_emails(email,banned) VALUES ('${mailbox('banned')}', 1)`);
         await submit(desktop, mailbox('banned'));
-        await expect(desktop, 'banned', '当前邮箱没有评论权限');
+        await expect(desktop, 'banned', '这个邮箱现在不能在这里留言');
         setting({ ...base, smtpParallel: 0 });
         await submit(desktop, mailbox('error'));
-        await expect(desktop, 'unavailable', '暂时无法确认评论权限');
+        await expect(desktop, 'unavailable', '巧克力暂时没法确认你能不能留言');
         setting(base);
         sql("UPDATE typecho_options SET value='0' WHERE name='commentsRequireMail'");
         await submit(desktop, '');
-        await expect(desktop, 'missing-mail', '填好有效的邮箱地址');
+        await expect(desktop, 'missing-mail', '邮箱地址好像没填对');
         sql(`UPDATE typecho_options SET value='${requireMail}' WHERE name='commentsRequireMail'`);
 
         clear();
@@ -181,14 +183,14 @@ async function reviewMessages() {
             }
             assert.equal(sql(`SELECT browser_hash FROM typecho_nmv_challenges WHERE smtp_until > unixepoch()`), hash);
             await submit(mobile, mailbox('busy'));
-            await expect(mobile, 'busy', '没有占用发送额度');
+            await expect(mobile, 'busy', '没用掉发送次数');
             await submit(companion, slow);
-            await expect(companion, 'sending', '验证邮件正在发送');
-            await expect(desktop, 'unknown', '发送结果暂未确认');
+            await expect(companion, 'sending', '巧克力正在发验证邮件');
+            await expect(desktop, 'unknown', '还不确定邮件有没有发出去');
             assert.equal(sql('SELECT count(*) FROM typecho_nmv_send_events'), '1');
             assert.equal(sql('SELECT count(*) FROM typecho_nmv_challenges WHERE smtp_until > unixepoch()'), '0');
             await submit(desktop, slow);
-            await expect(desktop, 'unknown-repeat', '链接有效期间不会重发');
+            await expect(desktop, 'unknown-repeat', '链接到期前不会再发');
             assert.equal(sql('SELECT count(*) FROM typecho_nmv_send_events'), '1');
         } finally {
             await companion.cleanup();
@@ -220,14 +222,14 @@ async function reviewConfirmation() {
         form.elements.text.value = 'M4 manual retry';
         form.querySelector('[data-neko-comment-submit]').click();
     })()`);
-    await waitFor(desktop, "document.querySelector('#typewriter-text')?.textContent.includes('验证邮件已发送')");
+    await waitFor(desktop, "document.querySelector('#typewriter-text')?.textContent.includes('验证邮件发出去啦')");
     assert.equal(await desktop.js("document.querySelector('#comment-form').elements.parent.value"), '1');
     assert.equal(await desktop.js("document.querySelector('#comment-form').elements.text.value"), 'M4 manual retry');
     let firstDialogue, failureDialogue;
     if (dialogueGate) {
         firstDialogue = await waitFor(desktop, `(() => {
             const state = ${dialogueState};
-            return !state.pending && state.current.includes('验证邮件已发送') ? state : null;
+            return !state.pending && state.current.includes('验证邮件发出去啦') ? state : null;
         })()`);
         assert.equal(await desktop.js('TypeWriter.resultHoldMs'), 5000);
         await desktop.js("TypeWriter.type('Fixture ordinary dialogue')");
@@ -252,7 +254,7 @@ async function reviewConfirmation() {
         await waitFor(desktop, "document.querySelector('#comment-form')?.dataset.nekoSubmitting === 'false'");
         const response = replies.filter(row => row.session === desktop.sessionId && row.status === 403).at(-1);
         const { body } = await desktop.send('Network.getResponseBody', { requestId: response.requestId });
-        assert.match(body, /不支持当前邮箱域名/);
+        assert.match(body, /邮箱的域名在这里用不了/);
         failureDialogue = await desktop.js(dialogueState);
         assert.ok(failureDialogue.now < firstDialogue.until, 'Second response must complete before the first hold expires');
         await snap(desktop, 'dialogue-gate-after-rejection.png');
@@ -331,12 +333,12 @@ for path in Path(sys.argv[1]).glob('fixture-mail-*.eml'):
         assert.equal(failureDialogue.current, firstDialogue.current);
         assert.equal(successDialogue.current, firstDialogue.current);
         assert.ok(completeDialogues.includes(firstDialogue.current));
-        assert.ok(completeDialogues.some(message => message.includes('不支持当前邮箱域名')),
-            'Follow-up domain rejection was dropped by the first 10-second hold');
+        assert.ok(completeDialogues.some(message => message.includes('邮箱的域名在这里用不了')),
+            'Follow-up domain rejection was dropped during the first dialogue hold');
         await waitFor(desktop, "window.fixtureCompleteDialogues.some(message => message.includes('评论提交成功'))");
         const played = await desktop.js('window.fixtureCompleteDialogues');
         assert.ok(played.findIndex(message => message.includes('评论提交成功')) >
-            played.findIndex(message => message.includes('不支持当前邮箱域名')));
+            played.findIndex(message => message.includes('邮箱的域名在这里用不了')));
         await waitFor(desktop, 'TypeWriter.exclusiveUntil === 0');
         await desktop.js("TypeWriter.type('Fixture ordinary dialogue restored')");
         await waitFor(desktop, "document.getElementById('typewriter-text').textContent === 'Fixture ordinary dialogue restored'");

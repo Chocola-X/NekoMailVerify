@@ -40,3 +40,11 @@
 | A30 | 通过，真实确认邮件警告、独立浏览器点击、确认无第三方资源、no-store/no-referrer。[M3](evidence/m3/http-smtp.txt) · [M4](evidence/m4/m4-confirm.png) |
 
 脚本与复现入口在 [环境基线](ENVIRONMENT.md)、各阶段报告和 `tests/`。测试使用环回受控邮件，没有向真实评论者发送。
+
+## 0.9.17-preview 对白复测
+
+在 Typecho 1.3.0、SQLite、四个 PHP CLI worker、Chromium 和本地 SMTP 的隔离站执行以下用例。
+
+- `node tests/m4-browser.mjs --messages --screenshots` 验证 16 项浏览器提示，包含首次申请、待确认、单维与组合限流、邮箱校验和策略拦截、SMTP 发送中、服务繁忙、失败及结果不明。逐项验证说话人显示为 Chocola、完整文字未被截断，提交按钮恢复可用。输出位于 `tests/.runtime/character-copy-dialogues.json`。
+- `node tests/m4-browser.mjs --dialogue-gate` 验证普通对白在五秒独占期间暂停，后续拒绝与成功按顺序显示，然后恢复普通对白。实际评论响应为 403、403、302。输出位于 `tests/.runtime/character-copy-gate.json`。
+- `python tests/m3.py` 复测真实发信、重复申请、并发确认及额度。切换到 Typecho 默认主题后，`node ../../tests/native-form.mjs` 在 `tests/.runtime` 中验证中性提示和原浏览器重新提交。

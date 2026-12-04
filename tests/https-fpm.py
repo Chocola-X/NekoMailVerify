@@ -58,7 +58,7 @@ with db:
 try:
     pc, phone = http.cookiejar.CookieJar(), http.cookiejar.CookieJar()
     code, page, headers = send(pc)
-    assert code == 403 and "验证邮件已发送" in page, (code, re.findall(r"NekoEcho:[^<]+", page))
+    assert code == 403 and "验证邮件发出去啦" in page, (code, re.findall(r"NekoEcho:[^<]+", page))
     cookies = [c for c in headers.get_all("Set-Cookie", []) if "nmv_browser=" in c]
     assert len(cookies) == 1
     assert all(attr in cookies[0].lower() for attr in ("secure", "httponly", "samesite=lax", "path=/"))

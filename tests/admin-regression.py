@@ -53,7 +53,7 @@ try:
             db.execute("UPDATE typecho_options SET value=? WHERE name='plugins'", (json.dumps(handles),))
         mail_before = counter.read_text().splitlines()
         status, body, _ = comment(f"loader-{secrets.token_hex(5)}@example.test", http.cookiejar.CookieJar())
-        assert status == 403 and "验证邮件已发送" in body
+        assert status == 403 and "验证邮件发出去啦" in body
         assert len(counter.read_text().splitlines()) == len(mail_before) + 1
         assert comment(address, desktop)[0] == 302
         assert len(counter.read_text().splitlines()) == len(mail_before) + 2

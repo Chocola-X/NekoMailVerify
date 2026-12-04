@@ -105,7 +105,7 @@ address = "fixture-" + secrets.token_hex(5) + "@example.test"
 mail_files = set(runtime.glob("fixture-mail-*.eml"))
 start_rows = db.execute("SELECT count(*) FROM typecho_comments").fetchone()[0]
 code, message, headers = comment(address, desktop)
-assert code == 403 and "验证邮件已发送" in message, (code, re.findall(r"NekoEcho:[^<]+", message))
+assert code == 403 and "验证邮件发出去啦" in message, (code, re.findall(r"NekoEcho:[^<]+", message))
 assert any(c.name.endswith("nmv_browser") and c.has_nonstandard_attr("HttpOnly") for c in desktop)
 assert "no-store" in headers.get("Cache-Control", "")
 assert len(set(runtime.glob("fixture-mail-*.eml")) - mail_files) == 1
@@ -128,7 +128,7 @@ print("SMTP captured one real multipart message with matching HTML/plain confirm
 
 with ThreadPoolExecutor(max_workers=4) as executor:
     duplicates = list(executor.map(lambda _: comment(address, desktop), range(4)))
-assert all(code == 403 and "已发送过" in body for code, body, _ in duplicates)
+assert all(code == 403 and "已经发过验证邮件" in body for code, body, _ in duplicates)
 assert db.execute("SELECT count(*) FROM typecho_nmv_send_events").fetchone()[0] == 1
 other_browser = http.cookiejar.CookieJar()
 code, body, _ = comment(address, other_browser)
@@ -154,7 +154,7 @@ assert comment(address, desktop)[0] == 302
 print("GET/HEAD side-effect-free, origin/CSRF invalid rejected, concurrent token consumption exactly once, original browser only")
 mail_files = set(runtime.glob("fixture-mail-*.eml"))
 code, body, _ = comment(address, other_browser)
-assert code == 403 and "验证邮件已发送" in body
+assert code == 403 and "验证邮件发出去啦" in body
 assert db.execute("SELECT count(*) FROM typecho_comments").fetchone()[0] == start_rows + 1
 code, body, _ = comment(address, http.cookiejar.CookieJar())
 assert code == 403 and "此邮箱、当前网络" in body
@@ -173,8 +173,8 @@ print("Two independent browsers on the same IP verified the same mailbox; the se
 with ThreadPoolExecutor(max_workers=4) as executor:
     results = list(executor.map(lambda i: comment(f"quota{i}-{secrets.token_hex(3)}@example.test",
                                                   http.cookiejar.CookieJar()), range(4)))
-assert sum(code == 403 and "已达上限" in message for code, message, headers in results) == 3
-assert sum(code == 403 and "验证邮件已发送" in message for code, message, headers in results) == 1
+assert sum(code == 403 and "发送次数用完啦" in message for code, message, headers in results) == 3
+assert sum(code == 403 and "验证邮件发出去啦" in message for code, message, headers in results) == 1
 assert comment(address, phone)[0] == 403
 assert db.execute("SELECT count(*) FROM typecho_nmv_send_events").fetchone()[0] == 3
 assert db.execute("SELECT count(*) FROM typecho_comments").fetchone()[0] == start_rows + 2
@@ -190,9 +190,9 @@ try:
     failed = "failed-" + secrets.token_hex(4) + "@example.test"
     failure_jar = http.cookiejar.CookieJar()
     status, message, _ = comment(failed, failure_jar)
-    assert status == 403 and "邮件发送失败" in message
+    assert status == 403 and "验证邮件没发出去" in message
     status, message, _ = comment(failed, failure_jar)
-    assert status == 403 and "已达上限" in message
+    assert status == 403 and "发送次数用完啦" in message
     assert db.execute("SELECT count(*) FROM typecho_nmv_send_events WHERE email=?", (failed,)).fetchone() == (1,)
     assert db.execute("SELECT visitor_ip FROM typecho_nmv_logs WHERE category='smtp' AND subject=? ORDER BY id DESC LIMIT 1",
                       (failed,)).fetchone() == ("127.0.0.1",)

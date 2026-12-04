@@ -45,7 +45,7 @@ try:
     assert check["smtpPort"] == json.loads(original)["smtpPort"]
     before = db.execute("SELECT count(*) FROM typecho_nmv_send_events").fetchone()[0]
     code, body, _ = comment("fixture@child.blocked.example.test", http.cookiejar.CookieJar())
-    assert code == 403 and "不支持当前邮箱域名" in body
+    assert code == 403 and "邮箱的域名在这里用不了" in body
     assert db.execute("SELECT count(*) FROM typecho_nmv_send_events").fetchone()[0] == before
     print("Disabled built-in policy; saved custom blocklist still blocked subdomains without allocating a send")
 

@@ -76,8 +76,8 @@ try:
         assert any(not future.done() for future in futures), "Guest waited for SMTP to finish"
         results = [future.result() for future in futures]
         assert all(code == 403 for code, _, _ in results)
-        unknown = sum("结果暂未确认" in html for _, html, _ in results)
-        busy = sum("没有占用发送额度" in html for _, html, _ in results)
+        unknown = sum("还不确定邮件有没有发出去" in html for _, html, _ in results)
+        busy = sum("没用掉发送次数" in html for _, html, _ in results)
         assert (unknown, busy) == (2, 2)
         print(json.dumps({"concurrentRequests": len(results), "smtpSlotsObserved": held_slots,
                           "smtpOutcomesUnknown": unknown, "busyWithoutQuota": busy,

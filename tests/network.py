@@ -29,7 +29,7 @@ try:
     print("Guest homepage, authorized fresh access and allowed comment with notifier isolated: 0 IP connect/getaddrinfo calls")
     start = socket_log.stat().st_size
     status, body, _ = comment("socket-" + secrets.token_hex(4) + "@example.test", http.cookiejar.CookieJar())
-    assert status == 403 and "验证邮件已发送" in body
+    assert status == 403 and "验证邮件发出去啦" in body
     assert "connect 18663" in delta(start)
     print("Positive control: first request opened SMTP socket only after reservation")
 finally:
