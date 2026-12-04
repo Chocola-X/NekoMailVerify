@@ -10,7 +10,8 @@ site="$work/site"
 mkdir -p "$site/usr/plugins" "$site/usr/themes"
 cp -a "$root"/{var,install,index.php,install.php,admin} "$site/"
 cp -a "$root/usr/themes/default" "$site/usr/themes/"
-unzip -q dist/NekoMailVerify-0.9.15-preview.zip -d "$site/usr/plugins"
+version=$(git show HEAD:Plugin.php | sed -n 's/^ \* @version //p')
+unzip -q "dist/NekoMailVerify-$version.zip" -d "$site/usr/plugins"
 verify="$site/usr/plugins/NekoMailVerify/bin/uninstall.php"
 (
     cd "$site"

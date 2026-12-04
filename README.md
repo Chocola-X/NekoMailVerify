@@ -7,7 +7,7 @@ NekoMailVerify 是一个 Typecho 评论邮箱验证插件。访客首次用某�
 - 按邮箱和浏览器授予评论权限，支持在另一台设备打开邮件确认。
 - 管理员可查看日志、封禁邮箱、撤销单个浏览器的授权，并维护域名黑白名单。
 - 邮箱、IP 和全站分别限制验证邮件发送。成功确认后释放本次申请占用的邮箱和 IP 额度，全站额度继续计数。
-- NekoEcho 使用主题对白及猫耳邮件卡片。Typecho 原生评论表单使用中性错误提示和简约邮件。
+- Typecho 原生评论表单使用中性错误提示，并发送简约验证邮件。
 
 ## 运行环境
 
@@ -17,20 +17,18 @@ NekoMailVerify 是一个 Typecho 评论邮箱验证插件。访客首次用某�
 | PHP | 已在 PHP 8.5 实测。SMTP TLS 需要 OpenSSL，在线更新域名名单需要 curl，国际化域名需要 intl |
 | 数据库 | SQLite 需启用 `pdo_sqlite`。MariaDB 需支持 InnoDB，并启用 `pdo_mysql`。Typecho 的 `Pdo_Mysql` 和 `Mysqli` 适配器均已实测 |
 | 站点 | 固定 HTTPS URL，数据库账户可创建插件表 |
-| 主题 | NekoEcho 需使用配套主题补丁。Typecho 默认主题需启用原生反垃圾保护 |
+| 评论 | 使用 Typecho 原生评论表单并启用原生反垃圾保护 |
 
-其他主题若沿用 Typecho 原生表单，可以使用原生错误响应。自行接管 AJAX 评论的主题需单独验证是否能显示提示。原生错误页会离开文章，草稿恢复取决于主题和浏览器。
-
-[主题补丁与适配说明](docs/COMMENT_FEEDBACK.md) · [MariaDB 兼容报告](docs/MARIADB_COMPATIBILITY.md)
+自行接管 AJAX 评论的主题能否显示错误提示，取决于其响应处理方式。原生错误页会离开文章，草稿恢复取决于主题和浏览器。
 
 ## 安装
 
 1. 备份站点配置和数据库。若 [GitHub Releases](https://github.com/Chocola-X/NekoMailVerify/releases) 提供了插件包，将其解压到 Typecho 的 `usr/plugins` 目录。也可下载仓库源码，将解压后的文件夹命名为 `NekoMailVerify` 后放入同一目录。仓库已包含邮件依赖和初始域名名单。
 2. 确认入口位于 `usr/plugins/NekoMailVerify/Plugin.php`，并确保 PHP-FPM 用户可以进入各级目录并读取插件文件。
 3. 在「控制台 → 插件」启用 NekoMailVerify。首次启用会创建插件表。
-4. 使用 NekoEcho 时，按[主题补丁说明](docs/COMMENT_FEEDBACK.md)更新主题文件。使用 Typecho 默认主题时，在「设置 → 评论」启用「开启反垃圾保护」。
+4. 在「设置 → 评论」启用「开启反垃圾保护」。
 
-早期预览版的数据库表结构需要单独迁移。若准备替换旧插件，请先核对[发布清单](docs/RELEASE_CHECKLIST.md)。
+早期预览版的数据库表结构需要单独迁移。更新前请备份，并查看对应版本的[发布说明](https://github.com/Chocola-X/NekoMailVerify/releases)。
 
 ## 配置 SMTP
 
@@ -65,7 +63,7 @@ php usr/plugins/NekoMailVerify/bin/uninstall.php --confirm=DROP-NEKOMAILVERIFY-D
 
 欢迎提交 [Issue](https://github.com/Chocola-X/NekoMailVerify/issues) 或 [Pull Request](https://github.com/Chocola-X/NekoMailVerify/pulls)。反馈问题时请附上插件、Typecho、PHP 和数据库版本、使用的主题、复现步骤及后台错误简码。分享日志前请移除密码、验证链接和访客个人信息。
 
-[变更记录](CHANGELOG.md) · [发布清单与测试证据](docs/RELEASE_CHECKLIST.md) · [安全模型](docs/SECURITY_MODEL.md)
+[变更记录](CHANGELOG.md)
 
 ## 许可证
 
