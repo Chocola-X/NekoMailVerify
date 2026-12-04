@@ -75,8 +75,11 @@ url='http://127.0.0.1:18660/neko-mail-verify-confirm'
 for f in Path('..').glob('fixture-mail-*.eml'):
     msg=message_from_bytes(f.read_bytes(),policy=policy.default)
     if str(msg['To'])==sys.argv[1]:
-        token=re.search('#([a-f0-9]{64})',msg.get_body(preferencelist=('plain',)).get_content())[1]
+        plain=msg.get_body(preferencelist=('plain',)).get_content()
+        token=re.search('#([a-f0-9]{64})',plain)[1]
         html=msg.get_body(preferencelist=('html',)).get_content()
+        project_url='https://github.com/Chocola-X/NekoMailVerify'
+        assert f'Powered By <a href="{project_url}"' in html and f'Powered By NekoMailVerify: {project_url}' in plain
         assert f'href="{url}#{token}"' in html and '若非本人申请' in html
         assert '<table' not in html and 'border-radius' not in html and '<img' not in html
         break

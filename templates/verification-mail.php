@@ -56,6 +56,11 @@ return <<<'HTML'
                             </table>
                         </td>
                     </tr>
+                    <tr>
+                        <td align="center" style="padding:12px 8px 0;color:#5d4037;font-size:12px;line-height:1.5;">
+                            Powered By <a href="{{projectUrl}}" style="color:inherit;text-decoration:underline;">NekoMailVerify</a>
+                        </td>
+                    </tr>
                 </table>
             </td>
         </tr>

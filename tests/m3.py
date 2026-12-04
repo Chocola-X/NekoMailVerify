@@ -114,6 +114,9 @@ body = mime.get_body(preferencelist=("plain",)).get_content()
 assert "若非本人申请" in body
 token = re.search(re.escape(origin) + r"/neko-mail-verify-confirm#([a-f0-9]{64})", body)[1]
 html = mime.get_body(preferencelist=("html",)).get_content()
+project_url = "https://github.com/Chocola-X/NekoMailVerify"
+assert f'Powered By <a href="{project_url}"' in html
+assert f'Powered By NekoMailVerify: {project_url}' in body
 assert f'href="{origin}{confirm}#{token}"' in html
 assert '打开邮箱确认页' in html and '若非本人申请' in html and '48 小时' in html
 assert 'role="presentation"' in html and not re.search(r'<(?:img|script|link|iframe)\b', html, re.I)

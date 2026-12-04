@@ -17,6 +17,7 @@ return <<<'HTML'
         <p><a href="{{confirmationUrl}}" style="color:#174ea6;text-decoration:underline;font-weight:700;">打开邮箱确认页</a></p>
         <p><strong>{{warning}}</strong></p>
         <p>若已清除发起申请的浏览器 Cookie，请重新申请验证。</p>
+        <p style="margin:24px 0 0;color:#555;font-size:12px;">Powered By <a href="{{projectUrl}}" style="color:inherit;text-decoration:underline;">NekoMailVerify</a></p>
     </div>
 </body>
 </html>

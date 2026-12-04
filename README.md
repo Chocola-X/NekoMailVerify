@@ -1,39 +1,72 @@
 # NekoMailVerify
 
-适用于 Typecho 1.3.0 和 NekoEcho 的评论邮箱准入插件，支持 PDO SQLite 和 MariaDB（InnoDB）。首次合法评论触发确认邮件，邮件里的确认只授权原申请浏览器。用户回到原评论页手动再次发送，继续沿用 Typecho 的回复关系、审核和通知。
+NekoMailVerify 是一个 Typecho 评论邮箱验证插件。访客首次用某个邮箱在当前浏览器提交评论时，会收到一封验证邮件。完成确认后，回到原浏览器重新提交，评论进入 Typecho 原有的审核和通知流程。
 
-## 安装与配置
+## 功能
 
-1. 备份 Typecho 数据库及网站配置。保持现有评论、主题 CommentGuard、评论清洗和审核。
-2. 使用 NekoEcho 时，同步使用通过门禁复测的 `assets/js/common.js`，保留 CommentGuard、评论清洗和五秒独占提示。[提示与 SMTP 实测](docs/COMMENT_FEEDBACK.md) 中提供独立主题补丁。使用 Typecho 默认主题时，启用后台的「开启反垃圾保护」，通过原生评论表单提交，验证提示显示在 Typecho 原生错误页。确认后返回原浏览器重新发送。原生错误页的草稿恢复取决于浏览器和主题。自行接管 AJAX 的主题需单独适配。
-3. 将 ZIP 解压到 `usr/plugins`，确保路径是 `usr/plugins/NekoMailVerify/Plugin.php`。SQLite 需要 PHP 的 `pdo_sqlite` 扩展。MariaDB 支持 Typecho 的 `Pdo_Mysql` 和 `Mysqli` 适配器，两者均需启用 `pdo_mysql`，并允许插件在当前库创建 InnoDB 表。SMTP TLS 需要 OpenSSL，在线更新需要 curl，Unicode 域名需要 intl。实测版本见 [MariaDB 兼容报告](docs/MARIADB_COMPATIBILITY.md)。
-4. 使用固定的 Typecho HTTPS 站点 URL，从该地址访问。启用插件，在插件设置配置 SMTP 主机、账户、发件地址和端口。587 选择 STARTTLS，465 选择隐式 TLS。服务器需使用有效的、主机名匹配的证书。在后台维护页保存密码，或以站点私密配置定义 `NMV_SMTP_PASSWORD`。密码字段不会回显。先向自己的管理员邮箱发测试邮件。
-5. 在隔离站确认真实邮件、重试、审核及通知均正常后，由负责人决定是否在正式站启用。现有 EmailVerifyer 若继续运行，其 Hunter 请求可独立发生；其停用或迁移由站点负责人决定。
+- 按邮箱和浏览器授予评论权限，支持在另一台设备打开邮件确认。
+- 管理员可查看日志、封禁邮箱、撤销单个浏览器的授权，并维护域名黑白名单。
+- 邮箱、IP 和全站分别限制验证邮件发送。成功确认后释放本次申请占用的邮箱和 IP 额度，全站额度继续计数。
+- NekoEcho 使用主题对白及猫耳邮件卡片。Typecho 原生评论表单使用中性错误提示和简约邮件。
 
-正式配置只信任 PHP 接收到的 HTTPS 状态、固定站点地址和 `REMOTE_ADDR`。当前版本不解析客户端转发头。反代部署需在可信代理层执行正确的客户端地址恢复，并由 Web 服务器设置受信的 HTTPS 状态。不要将测试用 `NMV_ISOLATED_HTTP` 配入正式站。
+## 运行环境
 
-## 配额与浏览器行为
+| 项目 | 要求 |
+| --- | --- |
+| Typecho | 已在 Typecho 1.3.0 实测 |
+| PHP | 已在 PHP 8.5 实测。SMTP TLS 需要 OpenSSL，在线更新域名名单需要 curl，国际化域名需要 intl |
+| 数据库 | SQLite 需启用 `pdo_sqlite`。MariaDB 需支持 InnoDB，并启用 `pdo_mysql`。Typecho 的 `Pdo_Mysql` 和 `Mysqli` 适配器均已实测 |
+| 站点 | 固定 HTTPS URL，数据库账户可创建插件表 |
+| 主题 | NekoEcho 需使用配套主题补丁。Typecho 默认主题需启用原生反垃圾保护 |
 
-默认单邮箱、单公网 IP/IPv6 /64 各允许一次尚未确认的发信申请，单站二十次发信预留，均为滚动 24 小时。成功确认即释放本次占用的邮箱和 IP 额度，全站额度仍计数。换浏览器可以再次申请，新的申请仍须单独完成确认。触发限流时提示命中范围，并按当前额度向上取整到分钟给出可重试时间。SMTP 明确失败、结果不明或过期未确认的申请按原窗口计数。确认链接默认有效 48 小时，同一浏览器的待确认链接仍有效时不会重发。待验证 Cookie 比链接多保留七天。用掉全站发送额度不会阻断已有授权及已发行链接。
+其他主题若沿用 Typecho 原生表单，可以使用原生错误响应。自行接管 AJAX 评论的主题需单独验证是否能显示提示。原生错误页会离开文章，草稿恢复取决于主题和浏览器。
 
-仅在本人刚在本站申请验证时确认。误确认可能授予他人浏览器用自己的邮箱评论的权利。验证邮件同时包含 HTML 和纯文本。HTML 随当前主题使用 NekoEcho 猫耳卡片或简约排版，均提供确认入口及安全提示。打开邮件链接或扫描 GET 不会认证，必须主动点确认。浏览器需支持确认页的局部脚本，令牌保留在 URL fragment 并从地址栏清除。插件设置中的「邮箱确认页 → 背景图 URL」支持站内图片路径或同源绝对 URL。留空时使用默认渐变，无额外资源请求。清除申请浏览器 Cookie 后需要重新申请。站点基于 Cookie 识别授权，复制 Cookie 等同泄漏凭证。
+[主题补丁与适配说明](docs/COMMENT_FEEDBACK.md) · [MariaDB 兼容报告](docs/MARIADB_COMPATIBILITY.md)
 
-服务端默认滑动 3650 天，满足条件的 PHP 访问最短每 7 天延长一次。浏览器往往有更短的物理 Cookie 生命周期，缓存或 CDN 未到达 PHP 的访问不会触发续期。同步 SMTP 默认同时处理两次评论验证发信，可在插件设置调整。繁忙时请稍后重试，此次尝试不消耗发送额度。邮件服务器接收后仍可能延迟投递。部署时可在既有 Web 服务器上针对原评论入口配置请求级限流。并发实测见 [提示与 SMTP 实测](docs/COMMENT_FEEDBACK.md)。
+## 安装
 
-## 管理与故障排查
+1. 备份站点配置和数据库。若 [GitHub Releases](https://github.com/Chocola-X/NekoMailVerify/releases) 提供了插件包，将其解压到 Typecho 的 `usr/plugins` 目录。也可下载仓库源码，将解压后的文件夹命名为 `NekoMailVerify` 后放入同一目录。仓库已包含邮件依赖和初始域名名单。
+2. 确认入口位于 `usr/plugins/NekoMailVerify/Plugin.php`，并确保 PHP-FPM 用户可以进入各级目录并读取插件文件。
+3. 在「控制台 → 插件」启用 NekoMailVerify。首次启用会创建插件表。
+4. 使用 NekoEcho 时，按[主题补丁说明](docs/COMMENT_FEEDBACK.md)更新主题文件。使用 Typecho 默认主题时，在「设置 → 评论」启用「开启反垃圾保护」。
 
-后台可按邮箱封禁、解除封禁、撤销单个或全部授权、搜索以及查看状态、名单、配额和日志。解封后需重新验证。在后台「域名」标签页可以关闭内置临时邮箱黑名单，并维护自定义黑白名单。内置名单默认启用。停用内置名单后，自定义黑名单继续生效。自定义白名单只豁免内置名单，邮箱仍需验证。离线快照可从固定来源人工更新。日志按类别和保留期滚动清理，发送额度独立保留最长窗口。查看 SMTP 错误简码时，同时检查 DNS、端口、TLS 信任路径和服务端账户设置。管理员可在「维护」连续测试 SMTP，邮件发往当前管理员账户的邮箱，与评论验证额度独立。
+早期预览版的数据库表结构需要单独迁移。若准备替换旧插件，请先核对[发布清单](docs/RELEASE_CHECKLIST.md)。
 
-「浏览器授权」默认从新到旧显示所有已建立的授权，也可以按邮箱搜索。管理员可在「日志」查看和搜索访客完整 IP。发信和 SMTP 错误取申请请求的地址，邮箱确认取确认请求的地址，拦截按全站每分钟最多一条采样。管理员后台操作的访客 IP 列留空。
+## 配置 SMTP
 
-若普通 AJAX 评论一直无法申请，核对固定 HTTPS URL、NekoEcho CommentGuard、数据库驱动和插件顺序。准入回调必须在实际邮件写入字段的其它评论过滤器之后。仅在修改额外评论 Hook 时重新运行门禁。未知主题需要单独验证。
+在插件设置填写服务器、端口、账号和发件地址。587 通常使用 STARTTLS，465 通常使用隐式 TLS，以邮件服务商提供的配置为准。
 
-## 停用和卸载
+在「控制台 → 评论邮箱准入 → 维护」保存 SMTP 密码或授权码，然后发送一封测试邮件。测试邮件发往当前管理员的账户邮箱。密码保存后不会回显。站点私密配置中的 `NMV_SMTP_PASSWORD` 优先于后台存储的密码。
 
-首次启用直接建立当前数据表。停用会停止准入、续期、确认路由和管理入口。重新启用会恢复原设置和插件数据，仍在有效期内的链接可继续使用。正式安装请使用干净的 NekoMailVerify 表。早期预览版的表结构需要另行处理。
+正式站需通过配置的 HTTPS 地址访问。经过反向代理时，PHP 使用 Web 服务器提供的 HTTPS 状态和 `REMOTE_ADDR`。由可信代理配置实际访客地址恢复。
 
-移除 EmailVerifyer 时，先在 Typecho 后台停用，再删除插件目录。旧的 `<表前缀>email_verifyer_cache` 是独立缓存表，可在备份后按需删除。NekoMailVerify 不读取旧 Hunter 缓存，旧评论和新浏览器授权均不依赖它。
+## 验证与额度
 
-明确决定清空插件数据时，先停用并备份，再运行 `php usr/plugins/NekoMailVerify/bin/uninstall.php --confirm=DROP-NEKOMAILVERIFY-DATA`，随后删除插件目录。脚本仅清除当前 Typecho 表前缀下的 NekoMailVerify 表。
+1. 访客提交评论，插件发送验证邮件并提示确认。
+2. 访客打开邮件并主动点击确认。确认只授权发起申请的浏览器。
+3. 访客回到原浏览器和评论页，再次手动提交评论。
 
-PHPMailer 按 LGPL 2.1 提供，原始版本和哈希见 [PHPMailer 来源](vendor/PHPMailer/SOURCE.md)。域名快照按 CC0 1.0 分发，出处见 [域名来源](data/DOMAIN_SOURCE.md)。
+默认确认链接有效 48 小时。同一浏览器已有有效的待确认链接时，重复提交会复用该申请。邮箱和 IP 默认各允许一次尚未确认的申请，全站默认允许 20 次发信预留，均按滚动 24 小时计算。发信失败或超时仍占用额度。清除浏览器 Cookie 后需重新验证。
+
+## 后台管理
+
+- **邮箱管理、浏览器授权**可搜索邮箱、封禁或撤销已建立的授权。
+- **域名**可启停内置临时邮箱名单，并维护自定义黑白名单。自定义白名单只豁免内置名单，邮箱仍需验证。
+- **日志**可查看发信、确认、SMTP 错误和拦截样本。访客 IP 仅在管理员后台显示。
+- **维护**提供 SMTP 测试、清理和解除网络额度限制。
+
+停用会保留插件配置和数据。需要永久清空数据时，先停用并备份，再从站点根目录执行以下命令，最后删除插件目录。
+
+```bash
+php usr/plugins/NekoMailVerify/bin/uninstall.php --confirm=DROP-NEKOMAILVERIFY-DATA
+```
+
+## 问题反馈与贡献
+
+欢迎提交 [Issue](https://github.com/Chocola-X/NekoMailVerify/issues) 或 [Pull Request](https://github.com/Chocola-X/NekoMailVerify/pulls)。反馈问题时请附上插件、Typecho、PHP 和数据库版本、使用的主题、复现步骤及后台错误简码。分享日志前请移除密码、验证链接和访客个人信息。
+
+[变更记录](CHANGELOG.md) · [发布清单与测试证据](docs/RELEASE_CHECKLIST.md) · [安全模型](docs/SECURITY_MODEL.md)
+
+## 许可证
+
+项目采用 [AGPL 3.0](LICENSE)。邮件组件 [PHPMailer](vendor/PHPMailer/SOURCE.md) 采用 LGPL 2.1，[内置域名快照](data/DOMAIN_SOURCE.md) 采用 CC0 1.0。
