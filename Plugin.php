@@ -34,12 +34,13 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
  * @package NekoMailVerify
  * @author GTX690战术核显卡导弹
  * @link https://www.nekopara.uk
- * @version 0.9.15-preview
+ * @version 0.9.16-preview
  * @dependence 1.3.0
  */
 final class Plugin implements PluginInterface
 {
     public const NAME = 'NekoMailVerify';
+    public const PROJECT_URL = 'https://github.com/Chocola-X/NekoMailVerify';
     public const PANEL = 'NekoMailVerify/panel.php';
     public const ADMIN_ROUTE = 'neko-mail-verify-admin';
     public const ADMIN_PATH = '/neko-mail-verify-admin';
@@ -290,7 +291,7 @@ final class Plugin implements PluginInterface
                 require_once __DIR__ . '/src/Mailer.php';
                 $url = $browser->url(Confirm::PATH) . '#' . $attempt['token'];
                 $password = $store->secret();
-                $state = Mailer::send($settings, $password, $email, $url, $nekoEcho);
+                $state = Mailer::send($settings, $password, $email, $url);
             } catch (Throwable) {
                 $state = 'failed';
             }

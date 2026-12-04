@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 // Run from the isolated Typecho fixture directory containing site/usr/fixture.db.
-// A loopback SMTP fixture writes its .eml captures to the parent directory.
+// A loopback SMTP fixture writes its .eml captures to the fixture directory.
 const base = 'http://127.0.0.1:18660';
 const article = base + '/archives/1/';
 const email = 'ordinary-native-' + Date.now() + '@example.test';
@@ -72,7 +72,7 @@ from urllib.request import build_opener, HTTPCookieProcessor, ProxyHandler, Requ
 from urllib.parse import urlencode
 reader=build_opener(ProxyHandler({}), HTTPCookieProcessor(http.cookiejar.CookieJar()))
 url='http://127.0.0.1:18660/neko-mail-verify-confirm'
-for f in Path('..').glob('fixture-mail-*.eml'):
+for f in Path('.').glob('fixture-mail-*.eml'):
     msg=message_from_bytes(f.read_bytes(),policy=policy.default)
     if str(msg['To'])==sys.argv[1]:
         plain=msg.get_body(preferencelist=('plain',)).get_content()
@@ -81,13 +81,18 @@ for f in Path('..').glob('fixture-mail-*.eml'):
         project_url='https://github.com/Chocola-X/NekoMailVerify'
         assert f'Powered By <a href="{project_url}"' in html and f'Powered By NekoMailVerify: {project_url}' in plain
         assert f'href="{url}#{token}"' in html and '若非本人申请' in html
-        assert '<table' not in html and 'border-radius' not in html and '<img' not in html
+        assert '<table' in html and 'border-radius' in html and 'linear-gradient' not in html
         break
 else:
     raise AssertionError('Expected SMTP capture')
-csrf=re.search('name="_nmv" value="([a-f0-9]+)"',reader.open(url).read().decode())[1]
+form=reader.open(url)
+page=form.read().decode()
+credit=f'Powered By <a href="{project_url}" rel="noreferrer">NekoMailVerify</a>'
+assert form.headers['Referrer-Policy']=='no-referrer' and credit in page
+csrf=re.search('name="_nmv" value="([a-f0-9]+)"',page)[1]
 response=reader.open(Request(url, urlencode({'token':token,'_nmv':csrf}).encode(), headers={'Origin':'http://127.0.0.1:18660'}))
-assert response.status==200 and '邮箱已验证' in response.read().decode()
+page=response.read().decode()
+assert response.status==200 and '邮箱已验证' in page and credit in page
 `, email]);
     await submit();
     await until("location.pathname === '/archives/1/' && document.readyState === 'complete' && !!document.querySelector('#comment-form')");

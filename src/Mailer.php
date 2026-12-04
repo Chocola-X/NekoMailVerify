@@ -15,11 +15,9 @@ require_once __DIR__ . '/../vendor/PHPMailer/SMTP.php';
 
 final class Mailer
 {
-    private const PROJECT_URL = 'https://github.com/Chocola-X/NekoMailVerify';
-
     public const WARNING = '仅在您本人刚刚于本站申请验证时确认。确认将授予发起申请的浏览器长期使用此邮箱发表评论的权限；若非本人申请，请勿点击或确认，否则他人可能冒用您的邮箱。';
 
-    public static function send(Settings $settings, string $password, string $email, ?string $url, bool $nekoEcho = true): string
+    public static function send(Settings $settings, string $password, string $email, ?string $url): string
     {
         $options = $settings->values;
         $host = $options['smtpHost'];
@@ -55,17 +53,16 @@ final class Mailer
                 $mail->Subject = '确认评论邮箱';
                 $ttl = $options['tokenHours'];
                 $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                $template = $nekoEcho ? 'verification-mail.php' : 'verification-mail-native.php';
-                $mail->Body = strtr(require __DIR__ . '/../templates/' . $template, [
+                $mail->Body = strtr(require __DIR__ . '/../templates/verification-mail.php', [
                     '{{confirmationUrl}}' => $escape($url),
                     '{{warning}}' => $escape(self::WARNING),
                     '{{hours}}' => (string) $ttl,
-                    '{{projectUrl}}' => self::PROJECT_URL,
+                    '{{projectUrl}}' => Plugin::PROJECT_URL,
                 ]);
                 $mail->AltBody = "确认评论邮箱\n\n" . self::WARNING . "\n\n"
                     . "请在 {$ttl} 小时内打开以下链接，并在确认页面点击按钮：\n" . $url
                     . "\n\n确认后回到发起申请的浏览器，再次手动发送评论。若已清除该浏览器的 Cookie，请重新申请。"
-                    . "\n\nPowered By NekoMailVerify: " . self::PROJECT_URL;
+                    . "\n\nPowered By NekoMailVerify: " . Plugin::PROJECT_URL;
             }
             $mail->send();
             return 'sent';

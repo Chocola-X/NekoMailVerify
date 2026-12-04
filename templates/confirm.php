@@ -1,4 +1,8 @@
-<?php if (!defined('__TYPECHO_ROOT_DIR__')) exit; ?>
+<?php
+use TypechoPlugin\NekoMailVerify\Plugin;
+
+if (!defined('__TYPECHO_ROOT_DIR__')) exit;
+?>
 <!doctype html>
 <html lang="zh-CN">
 <head>
@@ -108,6 +112,15 @@ button:disabled {
 }
 .hint { margin-top: .75rem; color: var(--choco); }
 .hint[hidden] { display: none; }
+.attribution {
+    margin-top: 1.25rem;
+    border-top: 1px solid var(--pink-light);
+    padding-top: .75rem;
+    color: var(--choco);
+    font-size: .8125rem;
+    text-align: center;
+}
+.attribution a { color: inherit; }
 </style>
 </head>
 <body>
@@ -149,6 +162,7 @@ if (/^[a-f0-9]{64}$/.test(token)) {
 <h1>无法确认邮箱</h1>
 <p>确认链接无效、已使用或已过期。请从发起申请的浏览器重新尝试评论。</p>
 <?php endif; ?>
+<footer class="attribution">Powered By <a href="<?= htmlspecialchars(Plugin::PROJECT_URL, ENT_QUOTES, 'UTF-8') ?>" rel="noreferrer">NekoMailVerify</a></footer>
 </main>
 </div>
 </body>
