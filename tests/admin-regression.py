@@ -29,10 +29,10 @@ assert "没有符合条件" in call(panel + "&tab=emails&q=%27%20OR%201%3D1%20--
 print("Dashboard pagination 30/5/0, 16 filtered bans; SQL-like search did not escape its filter")
 
 for value in ["evil@example.test\r\nBcc:x@example.test", "guest@example.test\0", "not an email"]:
-    code, _, _ = call("/neko-mail-verify-admin", admin, {"operation": "ban", "_nmv": csrf, "confirm": "yes", "email": value})
+    code, _, _ = call("/neko-mail-verify-admin", admin, {"operation": "ban", "_nmv": csrf, "email": value})
     assert code == 400
 code, _, headers = call("/neko-mail-verify-admin", admin, {
-    "operation": "note", "_nmv": csrf, "confirm": "yes",
+    "operation": "note", "_nmv": csrf,
     "email": f"{fixture_id}-00@example.test", "note": "fixture", "redirect": "https://external.example.test/",
 })
 assert code == 302 and headers["Location"].startswith(origin + "/admin/extending.php")

@@ -17,7 +17,7 @@ original = db.execute("SELECT value FROM typecho_options WHERE name='plugin:Neko
 
 
 def save(switch, blocked="blocked.example.test", allowed="", csrf=token, user=admin):
-    return call(route, user, {"_nmv": csrf, "operation": "domain_policy", "confirm": "yes",
+    return call(route, user, {"_nmv": csrf, "operation": "domain_policy",
                               "useBuiltInDomains": switch, "blockedDomains": blocked, "allowedDomains": allowed})
 
 

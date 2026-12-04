@@ -88,13 +88,6 @@
 .nmv-panel .nmv-field input,
 .nmv-panel .nmv-field select,
 .nmv-panel .nmv-operation { min-width: 0; max-width: 100%; min-height: 34px; }
-.nmv-panel .nmv-buttons {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 10px;
-}
-.nmv-panel .nmv-confirm { display: inline-flex; align-items: center; gap: 4px; }
 .nmv-panel .btn { min-height: 34px; height: auto; padding: 6px 12px; white-space: normal; }
 .nmv-panel :focus-visible { outline: 2px solid #477c9c; outline-offset: 2px; }
 

@@ -23,14 +23,13 @@ token = re.search(r'name="_nmv" value="([a-f0-9]+)"', call(panel + "&tab=tools",
 
 
 def action(operation, expected=302, **fields):
-    status, page, _ = call("/neko-mail-verify-admin", admin, {"operation": operation, "_nmv": token,
-                                                           "confirm": "yes", **fields})
+    status, page, _ = call("/neko-mail-verify-admin", admin, {"operation": operation, "_nmv": token, **fields})
     assert status == expected, (operation, status)
     return page
 
 
-assert call("/neko-mail-verify-admin", form={"operation": "cleanup", "_nmv": token, "confirm": "yes"})[0] == 403
-action("cleanup", 400, confirm="no")
+assert call("/neko-mail-verify-admin", form={"operation": "cleanup", "_nmv": token})[0] == 403
+action("cleanup", 403, _nmv="invalid")
 action("note", email="registered@example.test", note="<b>fixture</b>")
 registered = call(panel + "&tab=emails&q=registered", admin)[1]
 assert "&lt;b&gt;fixture&lt;/b&gt;" in registered
@@ -42,9 +41,8 @@ assert "fixture-non-secret-value" not in call(panel + "&tab=tools", admin)[1]
 events_before = db.execute("SELECT count(*) FROM typecho_nmv_send_events").fetchone()
 mail_before = set(runtime.glob("fixture-mail-*.eml"))
 audit_before = db.execute("SELECT count(*) FROM typecho_nmv_logs WHERE category='admin' AND event='smtp_test_sent'").fetchone()[0]
-assert call("/neko-mail-verify-admin", form={"operation": "smtp_test", "_nmv": token, "confirm": "yes"})[0] == 403
+assert call("/neko-mail-verify-admin", form={"operation": "smtp_test", "_nmv": token})[0] == 403
 action("smtp_test", 403, _nmv="invalid")
-action("smtp_test", 400, confirm="no")
 assert set(runtime.glob("fixture-mail-*.eml")) == mail_before
 action("smtp_test", email="ignored@example.test")
 action("smtp_test")
@@ -106,8 +104,10 @@ assert hashlib.sha256((fixture_data / "disposable-bundled.php").read_bytes()).di
 print("Concurrent domain update refused; offline snapshot untouched")
 with db:
     db.execute("UPDATE typecho_options SET value=? WHERE name='plugin:NekoMailVerify'", (json.dumps(saved),))
+browser_cookie = next(cookie.value for cookie in desktop if cookie.name.endswith("nmv_browser"))
+browser_hash = hashlib.sha256(browser_cookie.encode()).hexdigest()
 grant_id = db.execute("""SELECT g.id FROM typecho_nmv_browser_grants g JOIN typecho_nmv_emails e ON e.id=g.email_id
-    WHERE e.email=? AND g.revoked_at IS NULL""", (address,)).fetchone()[0]
+    WHERE e.email=? AND g.browser_hash=? AND g.revoked_at IS NULL""", (address, browser_hash)).fetchone()[0]
 action("revoke", email=address, grant=grant_id)
 assert '已撤销' in call(grants + f"&state={address}", admin)[1]
 assert comment(address, desktop)[0] == 403

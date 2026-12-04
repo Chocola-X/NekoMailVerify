@@ -42,8 +42,7 @@ $formStart = static function (?string $operation = null) use ($escape, $action, 
     }
 };
 $formEnd = static function (string $label) use ($escape): void {
-    echo '<div class="nmv-buttons"><label class="nmv-confirm"><input type="checkbox" name="confirm" value="yes" required> 确认</label>',
-        '<button type="submit" class="btn">', $escape($label), '</button></div></form>';
+    echo '<div><button type="submit" class="btn">', $escape($label), '</button></div></form>';
 };
 $date = static fn ($time): string => $time ? gmdate('Y-m-d H:i:s', (int) $time) . ' UTC' : '—';
 

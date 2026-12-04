@@ -34,7 +34,7 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
  * @package NekoMailVerify
  * @author GTX690战术核显卡导弹
  * @link https://www.nekopara.uk
- * @version 0.9.17-preview
+ * @version 0.9.18-preview
  * @dependence 1.3.0
  */
 final class Plugin implements PluginInterface
@@ -89,16 +89,16 @@ final class Plugin implements PluginInterface
         };
         $heading('邮箱确认页');
         $background = new Text('confirmationBackgroundUrl', null, '', '背景图 URL',
-            '填写同站图片 URL 或以 / 开头的站内路径。留空使用默认渐变。');
+            '填写 HTTP 或 HTTPS 图片 URL，也可以填写以 / 开头的站内路径。留空使用默认渐变。');
         $background->input->setAttribute('maxlength', '2048');
         $background->addRule(static function ($value): bool {
             try {
-                Settings::confirmationBackground($value ?? '', Options::alloc()->originalSiteUrl);
+                Settings::confirmationBackground($value ?? '');
                 return true;
             } catch (InvalidArgumentException) {
                 return false;
             }
-        }, '请输入同站图片 URL 或以 / 开头的站内路径。');
+        }, '请输入有效的 HTTP 或 HTTPS 图片 URL，或以 / 开头的站内路径。');
         $form->addInput($background);
         $heading('SMTP');
         foreach (Settings::STRINGS as $key => [$default, $label]) {
@@ -154,10 +154,7 @@ final class Plugin implements PluginInterface
             $current = Options::alloc()->plugin(self::NAME)->toArray();
             $keys = array_flip(Settings::DOMAIN_KEYS);
             $settings = array_intersect_key($current, $keys) + array_diff_key($settings, $keys);
-            $settings['confirmationBackgroundUrl'] = Settings::confirmationBackground(
-                $settings['confirmationBackgroundUrl'] ?? '',
-                Options::alloc()->originalSiteUrl
-            );
+            $settings['confirmationBackgroundUrl'] = Settings::confirmationBackground($settings['confirmationBackgroundUrl'] ?? '');
         }
         Edit::configPlugin(self::NAME, $settings);
     }

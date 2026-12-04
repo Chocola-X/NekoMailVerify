@@ -1,5 +1,6 @@
 """Check the optional confirmation background through the actual Typecho settings form."""
 from html import unescape
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import http.cookiejar
 import json
 import os
@@ -7,6 +8,7 @@ from pathlib import Path
 import re
 import shutil
 from subprocess import run
+from threading import Thread
 from m3 import call, confirm, db, origin, runtime
 
 admin = http.cookiejar.CookieJar()
@@ -49,7 +51,7 @@ def browser(label, path=None):
 
 
 try:
-    for invalid in ("https://images.example.test/bg.png", "//images.example.test/bg.png",
+    for invalid in ("//images.example.test/bg.png", "file:///tmp/background.png",
                     "javascript:alert(1)", "https://images.example.test/bg'bad.png", "https://user:password@images.example.test/a.png"):
         before = values()
         assert save(invalid)[0] == 302
@@ -58,9 +60,11 @@ try:
     assert save(absolute)[0] == 302
     assert values()["confirmationBackgroundUrl"] == absolute
     status, html, headers = call(confirm)
-    assert status == 200 and absolute in html and "img-src 'self' data:;" in headers["Content-Security-Policy"]
+    assert status == 200 and absolute in html and "img-src 'self' http: https: data:;" in headers["Content-Security-Policy"]
     assert headers["Referrer-Policy"] == "no-referrer"
-    print("The settings form rejects external URLs and accepts absolute same-origin URLs")
+    assert save("https://images.example.test/bg.png")[0] == 302
+    assert values()["confirmationBackgroundUrl"] == "https://images.example.test/bg.png"
+    print("The settings form accepts same-site paths and external HTTPS URLs, and rejects unsupported schemes")
     with db:
         db.execute("UPDATE typecho_options SET value=json_set(value,'$.ipCount',30) WHERE name=?", (option,))
     status, body, _ = save("")
@@ -69,9 +73,37 @@ try:
     print("Default background sent zero resource requests; cat ears and right-aligned button rendered")
     local = "/usr/themes/NekoEcho/assets/images/articles_background.webp"
     assert save(local)[0] == 302
-    assert "img-src 'self' data:;" in call(confirm)[2]["Content-Security-Policy"]
+    assert "img-src 'self' http: https: data:;" in call(confirm)[2]["Content-Security-Policy"]
     browser("image", local)
     print("Configured background loaded without Referer; no other resources loaded, cross-context confirmation still worked")
+
+    image = (runtime / "site" / local.lstrip("/")).read_bytes()
+    requests = []
+
+    class ImageServer(BaseHTTPRequestHandler):
+        def do_GET(self):
+            requests.append((self.path, self.headers.get("Referer")))
+            self.send_response(200)
+            self.send_header("Content-Type", "image/webp")
+            self.send_header("Content-Length", str(len(image)))
+            self.end_headers()
+            self.wfile.write(image)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), ImageServer) as server:
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            external = f"http://127.0.0.1:{server.server_port}/background.webp"
+            assert save(external)[0] == 302
+            assert values()["confirmationBackgroundUrl"] == external
+            assert external in call(confirm)[1]
+            assert not requests, "PHP must only render the URL"
+            browser("external-image", external)
+            assert requests and all(path == "/background.webp" and referer is None for path, referer in requests)
+            print("The browser loaded the cross-origin image without Referer; confirmation and manual comment retry succeeded")
+        finally:
+            server.shutdown()
+            worker.join()
 finally:
     with db:
         db.execute("UPDATE typecho_options SET value=? WHERE name=?", (json.dumps(original), option))

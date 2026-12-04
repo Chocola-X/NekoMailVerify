@@ -111,7 +111,7 @@ final class Settings
         return new self(Options::alloc()->plugin(Plugin::NAME)->toArray());
     }
 
-    public static function confirmationBackground(mixed $value, string $siteUrl): string
+    public static function confirmationBackground(mixed $value): string
     {
         if (!is_string($value) || strlen($value) > 2048) {
             throw new InvalidArgumentException('Invalid background image URL');
@@ -128,20 +128,12 @@ final class Settings
         }
 
         $parts = parse_url($url);
-        $site = parse_url($siteUrl);
-        if (!filter_var($url, FILTER_VALIDATE_URL) || !is_array($parts) || !is_array($site)
+        if (!filter_var($url, FILTER_VALIDATE_URL) || !is_array($parts)
             || !in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)
-            || isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment'])
-            || self::imageOrigin($parts) !== self::imageOrigin($site)) {
+            || isset($parts['user']) || isset($parts['pass'])) {
             throw new InvalidArgumentException('Invalid background image URL');
         }
         return $url;
-    }
-
-    private static function imageOrigin(array $parts): array
-    {
-        $scheme = strtolower($parts['scheme'] ?? '');
-        return [$scheme, strtolower($parts['host'] ?? ''), $parts['port'] ?? ($scheme === 'https' ? 443 : 80)];
     }
 
     public function allows(string $email): bool

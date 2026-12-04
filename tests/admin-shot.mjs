@@ -86,6 +86,9 @@ try {
         for (const [name, target, content] of samples) {
             await cdp('Page.navigate', { url: target });
             await wait(`location.href === ${JSON.stringify(target)} && document.readyState === 'complete' && document.body?.textContent.includes(${JSON.stringify(content)})`);
+            if (phase === 'after') {
+                assert.equal(await js("document.querySelectorAll('.nmv-panel input[type=checkbox]').length"), 0);
+            }
             if (phase === 'after' && ['domains', 'tools'].includes(name)) {
                 const cards = await js(`Array.from(document.querySelectorAll('.nmv-card-layout > .nmv-card'), card => {
                     const { left, top, bottom } = card.getBoundingClientRect();
@@ -120,7 +123,6 @@ try {
             await capture(width, name);
             if (phase === 'after' && ['emails', 'grants'].includes(name)) {
                 await js("document.querySelector('.nmv-table details summary').click()");
-                assert.equal(await js("document.querySelector('.nmv-table details[open] input[name=confirm]').required"), true);
                 await capture(width, name + '-actions');
             }
         }
@@ -133,8 +135,7 @@ try {
             const form = document.querySelector('input[name=operation][value=note]').form;
             form.elements.email.value = ${JSON.stringify(testAddress)};
             form.elements.note.value = '浏览器布局测试';
-            form.elements.confirm.checked = true;
-            form.requestSubmit();
+            form.querySelector('button[type=submit]').click();
         })()`);
         await wait("document.querySelector('.popup')?.textContent.includes('操作完成')");
         await cdp('Page.navigate', { url: panel + '&tab=emails&q=' + encodeURIComponent(testAddress) });
@@ -143,13 +144,16 @@ try {
             document.querySelector('.nmv-table details summary').click();
             const form = document.querySelector('.nmv-table select[name=operation]').form;
             form.elements.operation.value = 'ban';
-            form.elements.confirm.checked = true;
-            form.requestSubmit();
+            form.querySelector('button[type=submit]').click();
         })()`);
         await wait("document.querySelector('.popup')?.textContent.includes('操作完成')");
         await cdp('Page.navigate', { url: panel + '&tab=emails&q=' + encodeURIComponent(testAddress) + '&state=banned' });
         await wait("document.querySelector('.nmv-table .nmv-status-danger')?.textContent === '封禁'");
-        await capture(390, 'confirmed-action');
+        await capture(390, 'direct-action');
+        await cdp('Page.navigate', { url: panel + '&tab=tools' });
+        await wait("!!document.querySelector('input[name=operation][value=smtp_test]') && document.readyState === 'complete'");
+        await js("document.querySelector('input[name=operation][value=smtp_test]').form.querySelector('button[type=submit]').click()");
+        await wait("document.querySelector('.popup')?.textContent.includes('SMTP 已接收测试邮件')");
     }
     console.log(JSON.stringify(summary, null, 2));
 } finally {

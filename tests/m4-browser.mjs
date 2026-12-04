@@ -10,6 +10,7 @@ const styleReview = process.argv.includes('--style-review');
 const dialogueGate = process.argv.includes('--dialogue-gate');
 const messageReview = process.argv.includes('--messages');
 const backgroundPath = process.env.NMV_CONFIRM_BACKGROUND_PATH;
+const backgroundUrl = backgroundPath ? new URL(backgroundPath, origin).href : null;
 const info = await fetch('http://127.0.0.1:18662/json/version').then(res => res.json());
 const ws = new WebSocket(info.webSocketDebuggerUrl);
 await new Promise(resolve => ws.addEventListener('open', resolve, { once: true }));
@@ -31,9 +32,11 @@ ws.addEventListener('message', ({ data }) => {
         if (dialogueGate && redirectResponse?.url === origin + '/archives/1/comment') {
             replies.push({ session: item.sessionId, status: redirectResponse.status });
         }
-        if (url.origin === origin) traffic.push({ session: item.sessionId, path: url.pathname, method: request.method, type, origin: request.headers.Origin ?? request.headers.origin,
+        if (url.origin === origin) traffic.push({ session: item.sessionId, url: url.href, path: url.pathname, method: request.method, type, origin: request.headers.Origin ?? request.headers.origin,
             referred: Boolean(request.headers.Referer ?? request.headers.referer), requestId });
-        else if (styleReview && ['http:', 'https:'].includes(url.protocol)) external.push(item.sessionId);
+        else if (styleReview && ['http:', 'https:'].includes(url.protocol)) {
+            external.push({ session: item.sessionId, url: url.href, type, referred: Boolean(request.headers.Referer ?? request.headers.referer) });
+        }
     } else if (dialogueGate && item.method === 'Network.responseReceived') {
         const { requestId, response } = item.params;
         const request = traffic.findLast(row => row.session === item.sessionId && row.requestId === requestId);
@@ -360,11 +363,12 @@ for path in Path(sys.argv[1]).glob('fixture-mail-*.eml'):
         await mobile.js("document.querySelector('button').click()");
         await waitFor(mobile, "document.body.textContent.includes('确认链接无效')");
         await snap(mobile, 'confirm-invalid.png');
-        assert.equal(external.filter(session => session === mobile.sessionId).length, 0);
-        const resources = traffic.filter(row => row.session === mobile.sessionId && row.type !== 'Document');
-        if (backgroundPath) {
-            assert.ok(resources.length > 0 && resources.every(row => row.type === 'Image' && row.path === backgroundPath && !row.referred),
-                JSON.stringify(resources.map(({path, type, referred}) => ({path, type, referred}))));
+        const resources = traffic.filter(row => row.session === mobile.sessionId && row.type !== 'Document')
+            .concat(external.filter(row => row.session === mobile.sessionId));
+        if (backgroundUrl) {
+            assert.ok(resources.length > 0 && resources.every(row => row.type === 'Image' && row.url === backgroundUrl && !row.referred),
+                JSON.stringify(resources.map(({url, type, referred}) => ({url, type, referred}))));
+            await waitFor(mobile, "document.querySelector('.page-background')?.naturalWidth > 0");
         } else {
             assert.deepEqual(resources, []);
         }
@@ -374,7 +378,8 @@ for path in Path(sys.argv[1]).glob('fixture-mail-*.eml'):
         mobile: traffic.filter(row => row.session === mobile.sessionId && row.path.startsWith('/neko-mail-verify')).map(({ path, method }) => ({ path, method })),
         mobileBrowserCredential: false, desktopManualRetrySucceeded: true,
         ...(styleReview ? { configuredBackgroundOnly: Boolean(backgroundPath),
-            confirmationExtraRequests: traffic.filter(row => row.session === mobile.sessionId && row.type !== 'Document').length,
+            confirmationExtraRequests: traffic.filter(row => row.session === mobile.sessionId && row.type !== 'Document').length
+                + external.filter(row => row.session === mobile.sessionId).length,
             reusedLinkRejected: true } : {}),
     }, null, 2));
 }

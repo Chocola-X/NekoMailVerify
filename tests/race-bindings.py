@@ -22,7 +22,7 @@ admin_csrf = re.search(r'name="_nmv" value="([a-f0-9]+)"', page)[1]
 
 def operation(op, address):
     return call("/neko-mail-verify-admin", admin, {"operation": op, "email": address,
-                "confirm": "yes", "_nmv": admin_csrf})[0]
+                "_nmv": admin_csrf})[0]
 
 
 def pending(tag):

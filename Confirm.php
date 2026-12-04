@@ -72,14 +72,13 @@ final class Confirm extends Widget implements ActionInterface
 
         $background = '';
         try {
-            $options = Options::alloc();
-            $raw = $options->plugin(Plugin::NAME)->toArray();
-            $background = Settings::confirmationBackground($raw['confirmationBackgroundUrl'] ?? '', $options->originalSiteUrl);
+            $raw = Options::alloc()->plugin(Plugin::NAME)->toArray();
+            $background = Settings::confirmationBackground($raw['confirmationBackgroundUrl'] ?? '');
         } catch (Throwable) {
             // A missing or invalid image setting should not affect confirmation.
         }
         $scriptNonce = base64_encode(random_bytes(24));
-        $imagePolicy = $background === '' ? '' : "img-src 'self' data:; ";
+        $imagePolicy = $background === '' ? '' : "img-src 'self' http: https: data:; ";
         header("Content-Security-Policy: default-src 'none'; script-src 'nonce-$scriptNonce'; style-src 'unsafe-inline'; "
             . $imagePolicy . "form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
         if ($mode === 'error' || $mode === 'unavailable') {

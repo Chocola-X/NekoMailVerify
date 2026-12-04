@@ -37,7 +37,7 @@
 | A27 | 通过，日志时间与条数及手动清理保留发送预留。[后台](evidence/m5/admin-logs.txt) |
 | A28 | 通过，100 次并发受限提交未增加预约，最多新增一条样本，独立运行日志条数限制已测。[压力](evidence/m6/admin-regression.txt) · [日志](evidence/m5/admin-logs.txt) |
 | A29 | 通过专项测量，分别覆盖不可达、结果不明、冷/热 FPM 和四 worker 真实 TLS SMTP 饱和；饱和时普通首页延迟约 14.37 秒。[性能报告](PERFORMANCE_REPORT.md) · [原始 FPM](evidence/m6/fpm-load.txt) |
-| A30 | 通过，真实确认邮件警告、独立浏览器点击、确认无第三方资源、no-store/no-referrer。[M3](evidence/m3/http-smtp.txt) · [M4](evidence/m4/m4-confirm.png) |
+| A30 | 通过，真实确认邮件警告、独立浏览器点击、确认页默认无第三方资源、no-store/no-referrer。[M3](evidence/m3/http-smtp.txt) · [M4](evidence/m4/m4-confirm.png) |
 
 脚本与复现入口在 [环境基线](ENVIRONMENT.md)、各阶段报告和 `tests/`。测试使用环回受控邮件，没有向真实评论者发送。
 
@@ -48,3 +48,9 @@
 - `node tests/m4-browser.mjs --messages --screenshots` 验证 16 项浏览器提示，包含首次申请、待确认、单维与组合限流、邮箱校验和策略拦截、SMTP 发送中、服务繁忙、失败及结果不明。逐项验证说话人显示为 Chocola、完整文字未被截断，提交按钮恢复可用。输出位于 `tests/.runtime/character-copy-dialogues.json`。
 - `node tests/m4-browser.mjs --dialogue-gate` 验证普通对白在五秒独占期间暂停，后续拒绝与成功按顺序显示，然后恢复普通对白。实际评论响应为 403、403、302。输出位于 `tests/.runtime/character-copy-gate.json`。
 - `python tests/m3.py` 复测真实发信、重复申请、并发确认及额度。切换到 Typecho 默认主题后，`node ../../tests/native-form.mjs` 在 `tests/.runtime` 中验证中性提示和原浏览器重新提交。
+
+## 0.9.18-preview 管理按钮和确认页背景
+
+- `tests/admin-shot.mjs` 在 Chromium 桌面及移动尺寸共完成 29 项界面检查，验证控制台各页没有操作确认复选框，直接点击按钮可写入备注、封禁邮箱和发送 SMTP 测试邮件。截图在 `tests/.runtime/ui-after/`。
+- `python tests/m5.py` 复测无复选框字段的管理员 POST，实际发送测试邮件、撤销授权、清理日志并验证匿名和无效 CSRF 请求均被拒绝。
+- `python tests/confirmation-background.py` 经 Typecho 设置表单保存外站 HTTPS 和 HTTP 地址，使用独立端口响应受控图片，验证 Chromium 实际显示跨源背景、请求无 Referer、能完成跨会话确认和原浏览器重试。空设置没有图片请求。截图在 `tests/.runtime/confirmation-external-image/`。

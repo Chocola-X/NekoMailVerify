@@ -34,6 +34,6 @@ Typecho 的原生容器使用 flex，直接放入的标题、标签、筛选器�
 
 ## 0.9.5-preview 确认页外观设置
 
-猫耳参考本地 NekoLogin 登录卡片，用确认页的内联 CSS 构成。确认按钮在桌面和手机都右对齐。插件设置中的背景图 URL 支持站内路径和同源绝对地址。确认页无第三方资源。留空不发起图片请求；配置图片后浏览器只加载该图片，不发送 Referer。
+猫耳参考本地 NekoLogin 登录卡片，用确认页的内联 CSS 构成。确认按钮在桌面和手机都右对齐。插件设置中的背景图 URL 支持站内路径及任意站点的 HTTP 或 HTTPS 图片地址。留空时没有图片请求。配置后由浏览器加载图片，不发送 Referer。
 
 [桌面默认](evidence/confirmation-appearance/default/confirm-desktop.png) · [移动默认](evidence/confirmation-appearance/default/confirm-mobile.png) · [移动自定义背景](evidence/confirmation-appearance/image/confirm-mobile.png) · [实测](evidence/confirmation-appearance/http.txt)

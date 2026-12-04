@@ -48,9 +48,6 @@ final class Action extends Widget implements ActionInterface
         require_once __DIR__ . '/src/Settings.php';
         try {
             $operation = self::field('operation', 24);
-            if (($_POST['confirm'] ?? null) !== 'yes') {
-                throw new InvalidArgumentException('Confirmation required');
-            }
             $store = Storage::open();
             $settings = Settings::current();
             $subject = '';
