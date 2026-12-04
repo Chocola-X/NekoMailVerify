@@ -17,7 +17,7 @@ final class Mailer
 {
     public const WARNING = '仅在您本人刚刚于本站申请验证时确认。确认将授予发起申请的浏览器长期使用此邮箱发表评论的权限；若非本人申请，请勿点击或确认，否则他人可能冒用您的邮箱。';
 
-    public static function send(Settings $settings, string $password, string $email, ?string $url): string
+    public static function send(Settings $settings, string $password, string $email, ?string $url, bool $nekoEcho = true): string
     {
         $options = $settings->values;
         $host = $options['smtpHost'];
@@ -53,7 +53,8 @@ final class Mailer
                 $mail->Subject = '确认评论邮箱';
                 $ttl = $options['tokenHours'];
                 $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                $mail->Body = strtr(require __DIR__ . '/../templates/verification-mail.php', [
+                $template = $nekoEcho ? 'verification-mail.php' : 'verification-mail-native.php';
+                $mail->Body = strtr(require __DIR__ . '/../templates/' . $template, [
                     '{{confirmationUrl}}' => $escape($url),
                     '{{warning}}' => $escape(self::WARNING),
                     '{{hours}}' => (string) $ttl,

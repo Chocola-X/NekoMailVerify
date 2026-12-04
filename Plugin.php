@@ -34,7 +34,7 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
  * @package NekoMailVerify
  * @author GTX690战术核显卡导弹
  * @link https://www.nekopara.uk
- * @version 0.9.13-preview
+ * @version 0.9.14-preview
  * @dependence 1.3.0
  */
 final class Plugin implements PluginInterface
@@ -175,9 +175,9 @@ final class Plugin implements PluginInterface
         } catch (Exception $error) {
             throw $error;
         } catch (InvalidArgumentException) {
-            self::deny($nekoEcho, '请回到原评论表单，填好有效的邮箱地址再发送喵。');
+            self::deny($nekoEcho, '请回到原评论表单，填好有效的邮箱地址再发送喵。', '请返回评论页，填写有效的邮箱地址后重新提交。');
         } catch (Throwable) {
-            self::deny($nekoEcho, '暂时无法确认评论权限，请稍后再试喵。');
+            self::deny($nekoEcho, '暂时无法确认评论权限，请稍后再试喵。', '暂时无法检查评论权限。请稍后重试。');
         }
 
         try {
@@ -191,13 +191,13 @@ final class Plugin implements PluginInterface
                 if (!$admin) {
                     self::record($store, $settings, 'blocked', 'banned', $email);
                 }
-                self::deny($nekoEcho, '当前邮箱没有评论权限喵。');
+                self::deny($nekoEcho, '当前邮箱没有评论权限喵。', '此邮箱无法发表评论。');
             }
             if (!$settings->allows($email)) {
                 if (!$admin) {
                     self::record($store, $settings, 'blocked', 'domain', $email);
                 }
-                self::deny($nekoEcho, '不支持当前邮箱域名，请换一个能长期收信的邮箱喵。');
+                self::deny($nekoEcho, '不支持当前邮箱域名，请换一个能长期收信的邮箱喵。', '不支持此邮箱域名。请使用其他邮箱。');
             }
             if (!$admin && empty($state['grant_id'])) {
                 self::requestVerification($email, $cookie, $store, $settings, new Browser($options), $nekoEcho);
@@ -207,7 +207,7 @@ final class Plugin implements PluginInterface
         } catch (Exception $error) {
             throw $error;
         } catch (Throwable) {
-            self::deny($nekoEcho, '暂时无法确认评论权限，请稍后再试喵。');
+            self::deny($nekoEcho, '暂时无法确认评论权限，请稍后再试喵。', '暂时无法检查评论权限。请稍后重试。');
         }
 
         return $comment;
@@ -271,7 +271,7 @@ final class Plugin implements PluginInterface
                 throw new InvalidArgumentException('NekoEcho CommentGuard is unavailable');
             }
         } elseif (!Options::alloc()->commentsAntiSpam) {
-            throw new Exception('评论验证暂不可用，请联系站点管理员启用 Typecho 的反垃圾评论保护。', 403);
+            throw new Exception('评论验证暂不可用。请联系站点管理员。', 403);
         }
     }
 
@@ -290,7 +290,7 @@ final class Plugin implements PluginInterface
                 require_once __DIR__ . '/src/Mailer.php';
                 $url = $browser->url(Confirm::PATH) . '#' . $attempt['token'];
                 $password = $store->secret();
-                $state = Mailer::send($settings, $password, $email, $url);
+                $state = Mailer::send($settings, $password, $email, $url, $nekoEcho);
             } catch (Throwable) {
                 $state = 'failed';
             }
@@ -315,10 +315,27 @@ final class Plugin implements PluginInterface
                 $limits = $store->rateLimits($email, $networkKey, $settings, time());
             } catch (Throwable) {
                 // The mail result still applies if current quota cannot be read.
-                self::deny($nekoEcho, '验证邮件发送失败。这次已计入发送额度，请稍后回到原评论表单重试喵。');
+                self::deny($nekoEcho, '验证邮件发送失败。这次已计入发送额度，请稍后回到原评论表单重试喵。',
+                    '验证邮件发送失败。本次已计入发送额度，请稍后重试。');
             }
         }
-        self::deny($nekoEcho, match ($state) {
+        if (!$nekoEcho) {
+            throw new Exception(match ($state) {
+                'sent' => $isNew
+                    ? '验证邮件已发送。请在 ' . $settings->values['tokenHours']
+                        . ' 小时内完成确认，再用当前浏览器返回原评论页重新提交。'
+                    : '验证邮件已发送过。请检查收件箱和垃圾邮件，确认后返回原评论页重新提交。',
+                'limited' => self::limitMessage($limits, false),
+                'banned' => '此邮箱无法发表评论。',
+                'busy' => '邮件服务繁忙。请稍后重试，本次未占用发送额度。',
+                'failed' => '验证邮件发送失败，本次已计入发送额度。'
+                    . ($limits ? self::limitMessage($limits, false) : '请返回评论页重新提交。'),
+                'unknown' => '暂无法确认邮件是否发出。请检查收件箱和垃圾邮件，若收到请用原链接确认。链接有效期间不会重发。',
+                'reserved', 'sending' => '验证邮件正在发送。请稍候并检查收件箱。',
+                default => '暂时无法检查评论权限。请稍后重试。',
+            }, 403);
+        }
+        throw new Exception('NekoEcho:' . match ($state) {
             'sent' => $isNew
                 ? '为防止邮箱被冒用，需要验证你能收信。验证邮件已发送，请在 ' . $settings->values['tokenHours']
                     . ' 小时内打开邮件并点确认，再回到这个浏览器重新发送评论。确认后，这个浏览器可长期用此邮箱评论喵。'
@@ -331,10 +348,10 @@ final class Plugin implements PluginInterface
             'unknown' => '验证邮件的发送结果暂未确认，这次已计入发送额度。请先查收件箱和垃圾邮件，有邮件就用原链接确认。链接有效期间不会重发喵。',
             'reserved', 'sending' => '验证邮件正在发送，请稍候并留意收件箱。这次申请正在处理，重复提交也不会再发一封喵。',
             default => '暂时无法确认评论权限，请稍后再试喵。',
-        });
+        }, 403);
     }
 
-    private static function limitMessage(array $limits): string
+    private static function limitMessage(array $limits, bool $nekoEcho = true): string
     {
         $names = ['email' => '此邮箱', 'ip' => '当前网络', 'site' => '全站'];
         $scopes = implode('、', array_intersect_key($names, $limits));
@@ -347,7 +364,9 @@ final class Plugin implements PluginInterface
                 $minutes %= $unit;
             }
         }
-        return $scopes . '的验证邮件发送次数已达上限。按当前额度，约 ' . rtrim($duration) . '后可回到这里重新发送评论喵。';
+        $message = $scopes . '的验证邮件发送次数已达上限。';
+        $wait = '约 ' . rtrim($duration) . '后';
+        return $message . ($nekoEcho ? '按当前额度，' . $wait . '可回到这里重新发送评论喵。' : $wait . '可重试。');
     }
 
     public static function record(Storage $store, Settings $settings, string $category, string $state, string $subject): void
@@ -359,8 +378,8 @@ final class Plugin implements PluginInterface
         }
     }
 
-    private static function deny(bool $nekoEcho, string $message): never
+    private static function deny(bool $nekoEcho, string $dialogue, string $native): never
     {
-        throw new Exception($nekoEcho ? 'NekoEcho:' . $message : str_replace(['喵。', '啦。'], '。', $message), 403);
+        throw new Exception($nekoEcho ? 'NekoEcho:' . $dialogue : $native, 403);
     }
 }

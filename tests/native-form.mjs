@@ -30,14 +30,14 @@ async function until(expr) {
     }
     throw Error('Browser state never reached: ' + expr);
 }
-async function submit() {
+async function submit(address = email) {
     await send('Page.navigate', {url: article});
     await until("location.pathname === '/archives/1/' && document.readyState === 'complete' && !!document.querySelector('#comment-form')");
     const tokenPresent = await evalJs(`(() => {
         const form = document.getElementById('comment-form');
         window.dispatchEvent(new Event('mousemove'));
         form.elements.author.value = 'Native fixture';
-        form.elements.mail.value = ${JSON.stringify(email)};
+        form.elements.mail.value = ${JSON.stringify(address)};
         form.elements.text.value = 'Native form fixture draft';
         if (!form.elements._?.value) return false;
         form.requestSubmit();
@@ -50,13 +50,19 @@ try {
     await send('Network.clearBrowserCookies');
     const before = Number(execFileSync('sqlite3', ['site/usr/fixture.db', 'SELECT count(*) FROM typecho_nmv_send_events']));
     await submit();
-    const message = await until("location.pathname.endsWith('/comment') && document.readyState === 'complete' && document.querySelector('.container')?.textContent.trim()");
+    const readNotice = () => until("location.pathname.endsWith('/comment') && document.readyState === 'complete' && document.querySelector('.container')?.textContent.trim()");
+    const message = await readNotice();
     assert.ok(!message.includes('NekoEcho:') && !message.includes('喵'));
     const addresses = (await send('Network.getCookies', {urls:[article]})).cookies.map(c => c.name);
     const after = Number(execFileSync('sqlite3', ['-cmd', '.timeout 2000', 'site/usr/fixture.db', 'SELECT count(*) FROM typecho_nmv_send_events']));
-    assert.match(message, /验证邮件已发送/);
+    assert.match(message, /^验证邮件已发送。请在 [0-9]+ 小时内完成确认，再用当前浏览器返回原评论页重新提交。$/);
     assert.equal(after, before + 1);
     assert.ok(addresses.some(c => c.endsWith('nmv_browser')));
+    await submit();
+    assert.equal(await readNotice(), '验证邮件已发送过。请检查收件箱和垃圾邮件，确认后返回原评论页重新提交。');
+    await submit('other-' + email);
+    assert.match(await readNotice(), /^当前网络的验证邮件发送次数已达上限。约 .+后可重试。$/);
+    console.log('Native first-send, pending, and rate-limit notices matched neutral copy.');
     console.log('Native draft cookie present:', addresses.some(c => c.endsWith('__typecho_remember_text')));
     execFileSync('python', [`-c`, `
 import sys, re, http.cookiejar
@@ -70,6 +76,9 @@ for f in Path('..').glob('fixture-mail-*.eml'):
     msg=message_from_bytes(f.read_bytes(),policy=policy.default)
     if str(msg['To'])==sys.argv[1]:
         token=re.search('#([a-f0-9]{64})',msg.get_body(preferencelist=('plain',)).get_content())[1]
+        html=msg.get_body(preferencelist=('html',)).get_content()
+        assert f'href="{url}#{token}"' in html and '若非本人申请' in html
+        assert '<table' not in html and 'border-radius' not in html and '<img' not in html
         break
 else:
     raise AssertionError('Expected SMTP capture')

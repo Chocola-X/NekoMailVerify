@@ -1,5 +1,9 @@
 # 变更记录
 
+## 0.9.14-preview
+
+- Typecho 原生路径使用独立的中性提示文案和简约验证邮件。NekoEcho 继续使用角色对白和猫耳卡片。
+
 ## 0.9.13-preview
 
 - 支持 Typecho 默认主题的原生评论表单与错误页。NekoEcho 继续使用现有 CommentGuard 和对白。
