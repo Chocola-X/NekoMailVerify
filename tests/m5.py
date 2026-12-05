@@ -1,4 +1,5 @@
 """Dashboard, audit, bounded retention and fixed-source update in the fixture."""
+from datetime import datetime, timedelta, timezone
 import fcntl
 import hashlib
 import http.cookiejar
@@ -20,6 +21,34 @@ assert "全站额度已用 / 剩余" in page
 for tab in ["emails", "grants", "domains", "logs", "tools"]:
     assert call(panel + f"&tab={tab}", admin)[0] == 200
 token = re.search(r'name="_nmv" value="([a-f0-9]+)"', call(panel + "&tab=tools", admin)[1])[1]
+
+original_timezone = db.execute("SELECT value FROM typecho_options WHERE name='timezone'").fetchone()[0]
+
+
+def panel_times(tab):
+    status, html, _ = call(panel + f"&tab={tab}&q={address}", admin)
+    assert status == 200
+    return re.findall(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?: UTC)?", html)
+
+
+try:
+    tabs = ("overview", "domains", "emails", "grants", "logs")
+    with db:
+        db.execute("UPDATE typecho_options SET value='0' WHERE name='timezone'")
+    baseline = {tab: panel_times(tab) for tab in tabs}
+    assert all(baseline.values())
+    for offset in (5 * 3600 + 45 * 60, -3 * 3600 - 30 * 60):
+        with db:
+            db.execute("UPDATE typecho_options SET value=? WHERE name='timezone'", (str(offset),))
+        for tab, utc_times in baseline.items():
+            expected = [datetime.fromisoformat(value).replace(tzinfo=timezone.utc)
+                        .astimezone(timezone(timedelta(seconds=offset))).strftime("%Y-%m-%d %H:%M:%S")
+                        for value in utc_times]
+            assert panel_times(tab) == expected, (tab, offset)
+finally:
+    with db:
+        db.execute("UPDATE typecho_options SET value=? WHERE name='timezone'", (original_timezone,))
+print("Dashboard timestamps follow Typecho across five tabs at UTC, UTC+05:45 and UTC-03:30")
 
 
 def action(operation, expected=302, **fields):

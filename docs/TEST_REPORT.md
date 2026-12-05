@@ -54,3 +54,7 @@
 - `tests/admin-shot.mjs` 在 Chromium 桌面及移动尺寸共完成 29 项界面检查，验证控制台各页没有操作确认复选框，直接点击按钮可写入备注、封禁邮箱和发送 SMTP 测试邮件。截图在 `tests/.runtime/ui-after/`。
 - `python tests/m5.py` 复测无复选框字段的管理员 POST，实际发送测试邮件、撤销授权、清理日志并验证匿名和无效 CSRF 请求均被拒绝。
 - `python tests/confirmation-background.py` 经 Typecho 设置表单保存外站 HTTPS 和 HTTP 地址，使用独立端口响应受控图片，验证 Chromium 实际显示跨源背景、请求无 Referer、能完成跨会话确认和原浏览器重试。空设置没有图片请求。截图在 `tests/.runtime/confirmation-external-image/`。
+
+## 0.9.19-preview 后台时间显示
+
+`python tests/m5.py` 在隔离 Typecho 站将站点时区从 UTC 切换至 UTC+05:45 和 UTC−03:30，通过真实管理员 HTTP 请求比对总览、域名、邮箱、浏览器授权、日志五页的时间。全部按各自时区偏移渲染，测试结束后恢复原设置。输出位于 `tests/.runtime/typecho-timezone-test.txt`。

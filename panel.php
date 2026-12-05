@@ -1,6 +1,7 @@
 <?php
 
 use Typecho\Common;
+use Typecho\Date;
 use Typecho\Widget\Exception;
 use TypechoPlugin\NekoMailVerify\Action;
 use TypechoPlugin\NekoMailVerify\EmailPolicy;
@@ -44,7 +45,7 @@ $formStart = static function (?string $operation = null) use ($escape, $action, 
 $formEnd = static function (string $label) use ($escape): void {
     echo '<div><button type="submit" class="btn">', $escape($label), '</button></div></form>';
 };
-$date = static fn ($time): string => $time ? gmdate('Y-m-d H:i:s', (int) $time) . ' UTC' : '—';
+$date = static fn ($time): string => $time ? (new Date((int) $time))->format('Y-m-d H:i:s') : '—';
 
 try {
     $store = Storage::open();
