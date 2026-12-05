@@ -18,15 +18,16 @@ csrf = re.search(r'name="_nmv" value="([a-f0-9]+)"', page)[1]
 fixture_id = "paging-" + secrets.token_hex(4)
 with db:
     db.executemany("INSERT INTO typecho_nmv_emails(email, registered,banned) VALUES (?,1,?)",
-                   [(f"{fixture_id}-{i:02}@example.test", i < 16) for i in range(35)])
-for n, count in [(1, 30), (2, 5), (3, 0)]:
+                   [(f"{fixture_id}-{i:02}@example.test", i < 16) for i in range(67)])
+for n, current, count in [(1, 1, 50), (2, 2, 17), (9999, 2, 17)]:
     code, page, _ = call(panel + f"&tab=emails&q={fixture_id}&page={n}", admin)
     assert code == 200
     assert len(re.findall(r'<td[^>]*data-label="邮箱"[^>]*><span>' + fixture_id + r'-[0-9]+@example\.test</span></td>', page)) == count
+    assert f"第 {current} / 2 页，共 67 条" in page
 code, page, _ = call(panel + f"&tab=emails&q={fixture_id}&state=banned", admin)
 assert code == 200 and len(re.findall(r'<td[^>]*data-label="邮箱"[^>]*><span>' + fixture_id + r'-[0-9]+@example\.test</span></td>', page)) == 16
 assert "没有符合条件" in call(panel + "&tab=emails&q=%27%20OR%201%3D1%20--", admin)[1]
-print("Dashboard pagination 30/5/0, 16 filtered bans; SQL-like search did not escape its filter")
+print("Dashboard pagination 50/17, out-of-range jump clamped, 16 filtered bans; search escaping verified")
 
 for value in ["evil@example.test\r\nBcc:x@example.test", "guest@example.test\0", "not an email"]:
     code, _, _ = call("/neko-mail-verify-admin", admin, {"operation": "ban", "_nmv": csrf, "email": value})

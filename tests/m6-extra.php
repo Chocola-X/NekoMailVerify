@@ -100,7 +100,7 @@ foreach (['Revoked@example.test', 'Expiring@example.test', 'Blocked@blocked.exam
 $store->note('Active@example.test', '邮箱备注');
 $store->note('active@example.test', '大小写独立');
 $store->note('Active@example.test', '备注更新 🐱');
-$notes = array_column($store->listRows('emails', 'ACTIVE@', '', 1), 'note', 'email');
+$notes = array_column($store->listRows('emails', 'ACTIVE@', '', 1, Settings::PAGE_SIZE)['rows'], 'note', 'email');
 check($notes === ['active@example.test' => '大小写独立', 'Active@example.test' => '备注更新 🐱']
     && $store->lookup('active@example.test', $browserHash, time())['grant_id'] === null,
     'Email identity preserves local-part case and admin search remains case insensitive');
@@ -116,11 +116,11 @@ $logSettings = new Settings(['logCount_send' => 2, 'logDays_send' => 1]);
 foreach (['first', 'second', 'third'] as $event) {
     $store->log('send', $event, 'Fixture 🐱', $logSettings);
 }
-check(array_column($store->listRows('logs', 'Fixture', 'send', 1), 'event') === ['third', 'second'], 'Log hard cap drops the oldest row');
+check(array_column($store->listRows('logs', 'Fixture', 'send', 1, Settings::PAGE_SIZE)['rows'], 'event') === ['third', 'second'], 'Log hard cap drops the oldest row');
 $pdo->exec("UPDATE alt_nmv_logs SET created_at=$clock-86400 WHERE event='second'");
 $before = $pdo->query('SELECT count(*) FROM alt_nmv_send_events')->fetchColumn();
 $store->cleanup($logSettings, true);
-check(array_column($store->listRows('logs', 'Fixture', 'send', 1), 'event') === ['third']
+check(array_column($store->listRows('logs', 'Fixture', 'send', 1, Settings::PAGE_SIZE)['rows'], 'event') === ['third']
     && $pdo->query('SELECT count(*) FROM alt_nmv_send_events')->fetchColumn() === $before,
     'Batched cleanup enforces log age and preserves safety quota records');
 $_SERVER['REMOTE_ADDR'] = '2001:db8:1234:5678::9a';
@@ -130,9 +130,9 @@ unset($_SERVER['REMOTE_ADDR'], $_SERVER['HTTP_X_FORWARDED_FOR']);
 check($visitorIp === '2001:db8:1234:5678::9a',
     'Visitor IPv6 is complete and uses the server-provided address');
 $store->log('confirmed', 'verified', 'Active@example.test', $renewal, $visitorIp);
-check(array_column($store->listRows('logs', '5678::9A', '', 1), 'visitor_ip') === [$visitorIp],
+check(array_column($store->listRows('logs', '5678::9A', '', 1, Settings::PAGE_SIZE)['rows'], 'visitor_ip') === [$visitorIp],
     'Full visitor IPv6 is searchable in the bounded logs');
-check(in_array('Active@example.test', array_column($store->listRows('grants', '', '', 1), 'email'), true),
+check(in_array('Active@example.test', array_column($store->listRows('grants', '', '', 1, Settings::PAGE_SIZE)['rows'], 'email'), true),
     'Default grant list includes qualified email rows');
 $store->saveOptions(['test' => str_repeat('临时域名', 12000)]);
 check(strlen($store->savedOptions()['test']) === 144000, 'Long settings round trip');
@@ -151,7 +151,7 @@ $pdo->exec('DELETE FROM alt_nmv_send_events');
 $parallel = new Settings(['smtpParallel' => 1, 'ipCount' => 10]);
 $late = $store->reserve('late@example.test', null, $ip, $parallel);
 $deadline = (int) $pdo->query('SELECT expires_at FROM alt_nmv_challenges WHERE id=' . $late['id'])->fetchColumn();
-check($late['expiry'] === $deadline + Storage::PENDING_GRACE, 'Pending cookie covers the link plus seven days');
+check($late['expiry'] === $deadline + Settings::PENDING_GRACE, 'Pending cookie covers the link plus seven days');
 $pdo->exec("UPDATE alt_nmv_challenges SET expires_at=$clock+3 WHERE id=" . $late['id']);
 check($store->confirm(hash('sha256', $late['token']), $parallel) === 'late@example.test',
     'A link confirmed seconds before expiry still grants the initiating browser');
@@ -159,7 +159,7 @@ check($store->reserve('busy@example.test', null, $ip, $parallel)['state'] === 'b
     && (int) $pdo->query('SELECT count(*) FROM alt_nmv_send_events')->fetchColumn() === 1,
     'SMTP slot remains held through early confirmation and busy spends no quota');
 $store->delivery($late['id'], 'sent');
-$whenBack = $reference + Storage::PENDING_GRACE - 3600;
+$whenBack = $reference + Settings::PENDING_GRACE - 3600;
 check(!empty($store->lookup('late@example.test', Browser::hashCookie($late['cookie']), $whenBack)['grant_id']),
     'Initiating browser can return days later during its cookie grace');
 $later = $store->reserve('busy@example.test', null, $ip, $parallel);

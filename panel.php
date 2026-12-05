@@ -32,7 +32,8 @@ $tab = $read('tab', 20);
 $tab = isset($links[$tab]) ? $tab : 'overview';
 $search = $read('q', 150);
 $filter = $read('state', 150);
-$currentPage = max(1, min(1001, (int) $read('page', 4)));
+$requestedPage = (int) $read('page', 20);
+$listQuery = ['tab' => $tab, 'q' => $search, 'state' => $filter];
 $action = Common::url(Plugin::ADMIN_PATH, Options::alloc()->index);
 $csrf = Action::token();
 $formStart = static function (?string $operation = null) use ($escape, $action, $csrf): void {
@@ -50,8 +51,10 @@ $date = static fn ($time): string => $time ? (new Date((int) $time))->format('Y-
 try {
     $store = Storage::open();
     $settings = Settings::current();
-    $rows = in_array($tab, ['emails', 'logs', 'grants'], true)
-        ? $store->listRows($tab, $search, $filter, $currentPage) : [];
+    if (in_array($tab, ['emails', 'logs', 'grants'], true)) {
+        ['rows' => $rows, 'page' => $currentPage, 'pages' => $totalPages, 'total' => $totalRows] =
+            $store->listRows($tab, $search, $filter, $requestedPage, $settings->values['pageSize']);
+    }
     $numbers = $tab === 'overview' ? $store->overview($settings) : [];
     $list = in_array($tab, ['domains', 'overview'], true) ? EmailPolicy::snapshot() : [];
 } catch (Throwable) {
@@ -166,6 +169,23 @@ include 'menu.php';
         <?php if ($tab === 'grants' && $filter !== ''): ?>
         <h3 class="nmv-detail-title"><?= $escape($filter) ?> · <a href="<?= $escape($url(['tab' => 'grants'])) ?>">查看全部授权</a></h3>
         <?php endif; ?>
+        <?php if ($tab === 'emails'): ?>
+        <div class="nmv-grid nmv-email-tools">
+            <section class="nmv-card">
+                <h3>预先封禁邮箱</h3>
+                <?php $formStart('ban'); ?>
+                <label class="nmv-field">邮箱 <input type="email" name="email" required maxlength="150"></label>
+                <?php $formEnd('封禁邮箱'); ?>
+            </section>
+            <section class="nmv-card">
+                <h3>登记邮箱或编辑备注</h3>
+                <?php $formStart('note'); ?>
+                <label class="nmv-field">邮箱 <input type="email" name="email" required maxlength="150"></label>
+                <label class="nmv-field">备注 <input type="text" name="note" maxlength="500"></label>
+                <?php $formEnd('保存'); ?>
+            </section>
+        </div>
+        <?php endif; ?>
         <form class="nmv-form nmv-filter" method="get" action="<?= $escape($panelUrl) ?>">
             <input type="hidden" name="panel" value="<?= $escape(Plugin::PANEL) ?>">
             <input type="hidden" name="tab" value="<?= $escape($tab) ?>">
@@ -192,7 +212,7 @@ include 'menu.php';
           <?php endforeach; ?></tr></thead>
           <tbody role="rowgroup">
           <?php if ($rows === []): ?><tr role="row"><td role="cell" class="none" colspan="<?= count($columns) ?>">没有符合条件的记录。</td></tr><?php endif; ?>
-          <?php foreach (array_slice($rows, 0, 30) as $row): ?><tr role="row">
+          <?php foreach ($rows as $row): ?><tr role="row">
             <?php if ($tab === 'logs'): ?>
             <td role="cell" data-label="时间"><span><?= $escape($date($row['created_at'])) ?></span></td>
             <td role="cell" data-label="类别"><span><?= $escape(Settings::LOGS[$row['category']][2] ?? $row['category']) ?></span></td>
@@ -238,28 +258,25 @@ include 'menu.php';
           </tbody>
         </table>
         </div>
-        <ul class="typecho-pager nmv-pager" aria-label="分页">
-            <li><?php if ($currentPage > 1): ?><a href="<?= $escape($url(['tab' => $tab, 'q' => $search, 'state' => $filter, 'page' => $currentPage - 1])) ?>">上一页</a><?php endif; ?></li>
-            <li>第 <?= $currentPage ?> 页</li>
-            <li><?php if (count($rows) > 30 && $currentPage < 1001): ?><a href="<?= $escape($url(['tab' => $tab, 'q' => $search, 'state' => $filter, 'page' => $currentPage + 1])) ?>">下一页</a><?php endif; ?></li>
-        </ul>
-        <?php if ($tab === 'emails'): ?>
-        <div class="nmv-grid">
-            <section class="nmv-card">
-                <h3>预先封禁邮箱</h3>
-                <?php $formStart('ban'); ?>
-                <label class="nmv-field">邮箱 <input type="email" name="email" required maxlength="150"></label>
-                <?php $formEnd('封禁邮箱'); ?>
-            </section>
-            <section class="nmv-card">
-                <h3>登记邮箱或编辑备注</h3>
-                <?php $formStart('note'); ?>
-                <label class="nmv-field">邮箱 <input type="email" name="email" required maxlength="150"></label>
-                <label class="nmv-field">备注 <input type="text" name="note" maxlength="500"></label>
-                <?php $formEnd('保存'); ?>
-            </section>
-        </div>
-        <?php endif; ?>
+        <nav class="nmv-pager" aria-label="分页">
+            <span>第 <?= $currentPage ?> / <?= $totalPages ?> 页，共 <?= $totalRows ?> 条</span>
+            <?php if ($currentPage > 1): ?>
+            <a href="<?= $escape($url($listQuery + ['page' => $currentPage - 1])) ?>">上一页</a>
+            <?php endif; ?>
+            <?php if ($currentPage < $totalPages): ?>
+            <a href="<?= $escape($url($listQuery + ['page' => $currentPage + 1])) ?>">下一页</a>
+            <?php endif; ?>
+            <?php if ($totalPages > 1): ?>
+            <form class="nmv-page-jump" method="get" action="<?= $escape($panelUrl) ?>">
+                <input type="hidden" name="panel" value="<?= $escape(Plugin::PANEL) ?>">
+                <?php foreach ($listQuery as $key => $value): ?>
+                <input type="hidden" name="<?= $escape($key) ?>" value="<?= $escape($value) ?>">
+                <?php endforeach; ?>
+                <label>页码 <input type="number" name="page" min="1" max="<?= $totalPages ?>" value="<?= $currentPage ?>" required></label>
+                <button type="submit" class="btn">跳转</button>
+            </form>
+            <?php endif; ?>
+        </nav>
     <?php endif; ?>
 </div>
 </main>

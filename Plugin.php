@@ -29,12 +29,13 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
 }
 
 /**
- * 评论浏览器邮箱验证
+ * 为 Typecho 评论启用邮箱验证。访客首次使用某个浏览器和邮箱留言时，需先通过邮件确认，再回到原浏览器重新提交评论。
+ * 管理员可以封禁邮箱、撤销浏览器授权、维护域名规则，以及查看和管理验证日志。
  *
  * @package NekoMailVerify
  * @author GTX690战术核显卡导弹
  * @link https://www.nekopara.uk
- * @version 0.9.19-preview
+ * @version 0.9.20-preview
  * @dependence 1.3.0
  */
 final class Plugin implements PluginInterface
@@ -90,7 +91,6 @@ final class Plugin implements PluginInterface
         $heading('邮箱确认页');
         $background = new Text('confirmationBackgroundUrl', null, '', '背景图 URL',
             '填写 HTTP 或 HTTPS 图片 URL，也可以填写以 / 开头的站内路径。留空使用默认渐变。');
-        $background->input->setAttribute('maxlength', '2048');
         $background->addRule(static function ($value): bool {
             try {
                 Settings::confirmationBackground($value ?? '');
@@ -101,22 +101,22 @@ final class Plugin implements PluginInterface
         }, '请输入有效的 HTTP 或 HTTPS 图片 URL，或以 / 开头的站内路径。');
         $form->addInput($background);
         $heading('SMTP');
-        foreach (Settings::STRINGS as $key => [$default, $label]) {
-            $form->addInput(new Text($key, null, $default, $label));
+        foreach (Settings::STRINGS as $key => [$default, $label, $description]) {
+            $form->addInput(new Text($key, null, $default, $label, $description));
         }
-        $form->addInput(new Select('smtpSecurity', ['tls' => 'STARTTLS', 'ssl' => '隐式 TLS'], 'tls', 'SMTP 加密'));
+        $form->addInput(new Select('smtpSecurity', ['tls' => 'STARTTLS', 'ssl' => '隐式 TLS'], 'tls', 'SMTP 加密', '按服务商要求选择。STARTTLS 在连接后升级加密，隐式 TLS 从连接开始即加密。'));
         $numbers = Settings::numbers();
         foreach (['smtpPort', 'smtpTimeout', 'smtpParallel'] as $key) {
-            [$default, $min, $max, $label] = $numbers[$key];
-            $form->addInput(new Text($key, null, (string) $default, $label, "{$min}–{$max}"));
+            [$default, , , $label, $description] = $numbers[$key];
+            $form->addInput(new Text($key, null, (string) $default, $label, $description));
             unset($numbers[$key]);
         }
-        $sections = ['emailCount' => '发送额度', 'tokenHours' => '确认与续期', 'logCount_send' => '日志保留'];
-        foreach ($numbers as $key => [$default, $min, $max, $label]) {
+        $sections = ['emailCount' => '发送额度', 'tokenHours' => '确认与续期', 'pageSize' => '管理列表', 'logCount_send' => '日志保留'];
+        foreach ($numbers as $key => [$default, , , $label, $description]) {
             if (isset($sections[$key])) {
                 $heading($sections[$key]);
             }
-            $form->addInput(new Text($key, null, (string) $default, $label, "{$min}–{$max}"));
+            $form->addInput(new Text($key, null, (string) $default, $label, $description));
         }
         $domains = Common::url('extending.php?' . http_build_query(['panel' => self::PANEL, 'tab' => 'domains']), Options::alloc()->adminUrl);
         $form->addItem((new Layout('p'))->html('<a href="' . htmlspecialchars($domains, ENT_QUOTES, 'UTF-8') . '">管理域名策略</a>'));
@@ -136,7 +136,7 @@ final class Plugin implements PluginInterface
         try {
             new Settings(array_diff_key($settings, array_flip(Settings::DOMAIN_KEYS)));
         } catch (InvalidArgumentException) {
-            throw new PluginException(_t('请检查域名、SMTP 参数和额度设置范围。'));
+            throw new PluginException(_t('请检查设置值是否符合输入说明。'));
         }
     }
 
@@ -230,7 +230,11 @@ final class Plugin implements PluginInterface
         try {
             $options = Options::alloc();
             $raw = $options->plugin(self::NAME)->toArray();
-            $days = max(1, min(365, (int) ($raw['renewDays'] ?? 7)));
+            $days = filter_var($raw['renewDays'] ?? 7, FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => 1, 'max_range' => intdiv(PHP_INT_MAX, 86400)]]);
+            if ($days === false) {
+                return;
+            }
             $now = time();
             require_once __DIR__ . '/src/Renewal.php';
             if (!Renewal::due($hash, $now, $days * 86400, false)) {

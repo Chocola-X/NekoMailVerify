@@ -121,8 +121,12 @@
 }
 .nmv-panel .nmv-status-good { background: #e4f2e9; color: #24543b; }
 .nmv-panel .nmv-status-danger { background: #f8e6e6; color: #8c3434; }
-.nmv-panel .nmv-pager { justify-content: space-between; margin: 10px 0 16px; }
-.nmv-panel .nmv-pager li { margin: 0; }
+.nmv-panel .nmv-email-tools { margin-bottom: 16px; }
+.nmv-panel .nmv-pager,
+.nmv-panel .nmv-page-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.nmv-panel .nmv-pager { margin: 10px 0 16px; }
+.nmv-panel .nmv-page-jump { margin: 0; }
+.nmv-panel .nmv-page-jump input[type="number"] { width: 6em; }
 
 @media (max-width: 767px) {
     .nmv-panel .nmv-table-wrap { background: transparent; border: 0; }

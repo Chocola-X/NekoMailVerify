@@ -12,7 +12,6 @@ use Typecho\Db\Adapter\Pdo\Mysql;
 
 final class Storage
 {
-    public const PENDING_GRACE = 7 * 86400;
     private const SMTP_LEASE = 30;
     private const SCHEMA_VERSION = 7;
 
@@ -310,7 +309,7 @@ final class Storage
             }
 
             $deadline = $now + $options['tokenHours'] * 3600;
-            $grace = $deadline + self::PENDING_GRACE;
+            $grace = $deadline + Settings::PENDING_GRACE;
             if ($expiry === false) {
                 $browser = bin2hex(random_bytes(32));
                 $hash = Browser::hashCookie($browser);
@@ -585,26 +584,41 @@ final class Storage
         return $values;
     }
 
-    public function listRows(string $kind, string $search, string $filter, int $page): array
+    public function listRows(string $kind, string $search, string $filter, int $page, int $pageSize): array
     {
-        $offset = max(0, min(1000, $page - 1)) * 30;
         $search = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search) . '%';
+        $selectParams = [];
         if ($kind === 'logs') {
-            return $this->sql("SELECT category,event,created_at,subject,visitor_ip FROM {logs}
-                WHERE (?='' OR category=?) AND (subject LIKE ? ESCAPE '!' OR LOWER(visitor_ip) LIKE LOWER(?) ESCAPE '!')
-                ORDER BY id DESC LIMIT 31 OFFSET $offset", [$filter, $filter, $search, $search])->fetchAll();
-        }
-        if ($kind === 'grants') {
-            return $this->sql("SELECT e.email,g.id,g.granted_at,g.renewed_at,g.expires_at,g.revoked_at FROM {browser_grants} g
-                JOIN {emails} e ON e.id=g.email_id WHERE (?='' OR e.email=?) AND LOWER(e.email) LIKE LOWER(?) ESCAPE '!'
-                ORDER BY g.id DESC LIMIT 31 OFFSET $offset", [$filter, $filter, $search])->fetchAll();
-        }
-        return $this->sql("SELECT e.email,e.note,e.first_verified_at,e.last_verified_at,e.banned,
-            (SELECT count(*) FROM {browser_grants} g WHERE g.email_id=e.id AND g.revoked_at IS NULL AND g.expires_at>?) AS grants
-            FROM {emails} e WHERE LOWER(e.email) LIKE LOWER(?) ESCAPE '!' AND (
+            $columns = 'category,event,created_at,subject,visitor_ip';
+            $from = "FROM {logs} WHERE (?='' OR category=?)
+                AND (subject LIKE ? ESCAPE '!' OR LOWER(visitor_ip) LIKE LOWER(?) ESCAPE '!')";
+            $params = [$filter, $filter, $search, $search];
+            $order = 'id';
+        } elseif ($kind === 'grants') {
+            $columns = 'e.email,g.id,g.granted_at,g.renewed_at,g.expires_at,g.revoked_at';
+            $from = "FROM {browser_grants} g JOIN {emails} e ON e.id=g.email_id
+                WHERE (?='' OR e.email=?) AND LOWER(e.email) LIKE LOWER(?) ESCAPE '!'";
+            $params = [$filter, $filter, $search];
+            $order = 'g.id';
+        } else {
+            $columns = 'e.email,e.note,e.first_verified_at,e.last_verified_at,e.banned,
+                (SELECT count(*) FROM {browser_grants} g WHERE g.email_id=e.id AND g.revoked_at IS NULL AND g.expires_at>?) AS grants';
+            $from = "FROM {emails} e WHERE LOWER(e.email) LIKE LOWER(?) ESCAPE '!' AND (
                 ?='' OR (?='banned' AND e.banned=1) OR (?='verified' AND e.banned=0 AND e.first_verified_at IS NOT NULL)
-                OR (?='unknown' AND e.banned=0 AND e.first_verified_at IS NULL))
-            ORDER BY e.id DESC LIMIT 31 OFFSET $offset", [time(), $search, $filter, $filter, $filter, $filter])->fetchAll();
+                OR (?='unknown' AND e.banned=0 AND e.first_verified_at IS NULL))";
+            $selectParams = [time()];
+            $params = [$search, $filter, $filter, $filter, $filter];
+            $order = 'e.id';
+        }
+        $total = (int) $this->sql("SELECT count(*) $from", $params)->fetchColumn();
+        $pages = $total === 0 ? 1 : intdiv($total - 1, $pageSize) + 1;
+        $page = max(1, min($pages, $page));
+        $offset = ($page - 1) * $pageSize;
+        $rows = $total === 0 ? [] : $this->sql(
+            "SELECT $columns $from ORDER BY $order DESC LIMIT $pageSize OFFSET $offset",
+            [...$selectParams, ...$params]
+        )->fetchAll();
+        return ['rows' => $rows, 'page' => $page, 'pages' => $pages, 'total' => $total];
     }
 
     private function revokeBindings(int $emailId, int $now, ?string $browserHash = null): void
