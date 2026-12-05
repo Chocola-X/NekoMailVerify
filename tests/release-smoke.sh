@@ -58,6 +58,7 @@ action() {
 
 action activate
 [[ $(sqlite3 "$db" "SELECT value FROM ${prefix}nmv_meta WHERE name='schema';") == 7 ]]
+[[ $(sqlite3 "$db" "SELECT json_extract(value,'$.siteCount') FROM ${prefix}options WHERE name='plugin:NekoMailVerify';") == 100 ]]
 [[ $(sqlite3 "$db" "SELECT count(*) FROM ${prefix}comments;") == 1 ]]
 code=0
 php "$verify" --confirm=DROP-NEKOMAILVERIFY-DATA 2>/dev/null || code=$?
